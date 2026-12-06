@@ -1,0 +1,48 @@
+#!/bin/bash
+# OMap V4.app launcher: starts the program with the project's own Python
+# environment (.venv), exactly as run_gui.command does, but without a
+# Terminal window.
+
+LOG="$HOME/Library/Logs/OMap-V4.log"
+mkdir -p "$(dirname "$LOG")"
+
+# The project folder: the one holding this app, so the app works wherever
+# the project was downloaded or copied to.  Each launch from inside a
+# project folder remembers it, so a copy of the app moved elsewhere (e.g. to
+# Applications or the Dock) still opens that project.
+APP="$(cd "$(dirname "$0")/../.." && pwd)"
+DIR="$(dirname "$APP")"
+CONF="$HOME/Library/Application Support/OMap-V4/project_dir"
+if [ -d "$DIR/omap" ]; then
+    mkdir -p "$(dirname "$CONF")" && printf '%s\n' "$DIR" > "$CONF"
+elif [ -f "$CONF" ]; then
+    DIR="$(cat "$CONF")"
+fi
+
+alert() {
+    /usr/bin/osascript -e "display dialog \"$1\" with title \"OMap V4\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
+}
+
+if [ ! -d "$DIR/omap" ]; then
+    alert "The OMap program folder was not found. Keep OMap V4.app inside the downloaded project folder (next to the omap folder) and open it from there once."
+    exit 1
+fi
+cd "$DIR" || exit 1
+
+PY="$DIR/.venv/bin/python"
+REQ_HASH=$(/usr/bin/shasum requirements.txt 2>/dev/null | awk '{print $1}')
+STAMP=".venv/.deps_hash"
+# first launch, or requirements changed: let run_gui.command set up the
+# environment in a Terminal window (it shows the progress, then launches)
+if [ ! -x "$PY" ] || [ "$(cat "$STAMP" 2>/dev/null)" != "$REQ_HASH" ]; then
+    /usr/bin/open -a Terminal "$DIR/run_gui.command"
+    exit 0
+fi
+
+echo "=== $(date) ===" >> "$LOG"
+"$PY" -m omap "$@" >> "$LOG" 2>&1
+STATUS=$?
+if [ $STATUS -ne 0 ]; then
+    alert "OMap V4 stopped with an error (code $STATUS). Details are in ~/Library/Logs/OMap-V4.log"
+fi
+exit $STATUS
