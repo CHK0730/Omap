@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OMap-Mac left control panel.
+
+  Edit this file with Qt Designer:  .venv/bin/pyside6-designer
+  Then relaunch the application - there is no compile step.
+
+  IMPORTANT: the application finds each control by its objectName (the "name"
+  attribute below).  You may move, resize, re-label and re-order anything, but
+  do not rename or delete a control that the program looks up, or it will
+  refuse to start and tell you which one is missing.
+-->
+<ui version="4.0">
+ <class>ControlPanel</class>
+ <widget class="QWidget" name="ControlPanel">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>320</width><height>900</height></rect>
+  </property>
+  <layout class="QVBoxLayout" name="rootLayout">
+   <property name="spacing"><number>6</number></property>
+
+   <!-- ============================ Data ============================ -->
+   <item>
+    <widget class="QGroupBox" name="grpData">
+     <property name="title"><string>Data</string></property>
+     <layout class="QVBoxLayout" name="layData">
+      <item>
+       <widget class="QPushButton" name="btn_open">
+        <property name="text"><string>Open recording (.rsh)…</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="lbl_file">
+        <property name="text"><string>No recording loaded</string></property>
+        <property name="wordWrap"><bool>true</bool></property>
+        <property name="toolTip">
+         <string>Hover for the full path and recording details once a file is open</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+
+   <!-- ========================== Channels ========================== -->
+   <item>
+    <widget class="QPushButton" name="btn_channels">
+     <property name="text"><string>Channels</string></property>
+     <property name="toolTip">
+      <string>Voltage/calcium assignment, camera mirroring and signal polarity — click to review or override</string>
+     </property>
+    </widget>
+   </item>
+
+   <!-- ======================== Preprocessing ======================= -->
+   <item>
+    <widget class="QGroupBox" name="grpPre">
+     <property name="title"><string>Preprocessing</string></property>
+     <layout class="QFormLayout" name="layPre">
+
+      <item row="0" column="0">
+       <widget class="QLabel" name="lblSigma">
+        <property name="text"><string>Spatial σ (px):</string></property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QDoubleSpinBox" name="sp_sigma">
+        <property name="decimals"><number>2</number></property>
+        <property name="maximum"><double>5.0</double></property>
+        <property name="singleStep"><double>0.1</double></property>
+        <property name="value"><double>0.0</double></property>
+        <property name="toolTip">
+         <string>Extra Gaussian spatial smoothing, on top of the spatiotemporal filter below. Left at 0 by default so only one kind of smoothing is applied.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="1" column="0">
+       <widget class="QLabel" name="lblBase">
+        <property name="text"><string>Baseline win (ms):</string></property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QDoubleSpinBox" name="sp_base">
+        <property name="decimals"><number>1</number></property>
+        <property name="maximum"><double>2000.0</double></property>
+        <property name="singleStep"><double>10.0</double></property>
+        <property name="value"><double>200.0</double></property>
+        <property name="toolTip">
+         <string>Rolling-minimum window used to remove baseline drift. Should span more than one cycle length.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="2" column="0">
+       <widget class="QLabel" name="lblLp">
+        <property name="text"><string>Low-pass (Hz):</string></property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QDoubleSpinBox" name="sp_lp">
+        <property name="decimals"><number>1</number></property>
+        <property name="maximum"><double>500.0</double></property>
+        <property name="singleStep"><double>5.0</double></property>
+        <property name="value"><double>0.0</double></property>
+        <property name="toolTip">
+         <string>Extra temporal low-pass, on top of the spatiotemporal filter below. 0 = off.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="3" column="0">
+       <widget class="QLabel" name="lblSnr">
+        <property name="text"><string>Tissue SNR:</string></property>
+       </widget>
+      </item>
+      <item row="3" column="1">
+       <widget class="QDoubleSpinBox" name="sp_snr">
+        <property name="decimals"><number>2</number></property>
+        <property name="maximum"><double>40.0</double></property>
+        <property name="singleStep"><double>0.5</double></property>
+        <property name="value"><double>6.0</double></property>
+        <property name="toolTip">
+         <string>Signal-to-noise threshold a pixel must reach to count as tissue.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="4" column="0">
+       <widget class="QLabel" name="lblStKernel">
+        <property name="text"><string>Spatiotemporal kernel:</string></property>
+       </widget>
+      </item>
+      <item row="4" column="1">
+       <widget class="QSpinBox" name="sp_st_kernel">
+        <property name="minimum"><number>1</number></property>
+        <property name="maximum"><number>11</number></property>
+        <property name="singleStep"><number>2</number></property>
+        <property name="value"><number>3</number></property>
+        <property name="toolTip">
+         <string>Box-filter size, matching the Kernel Size field in OMAP2014.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="5" column="0">
+       <widget class="QLabel" name="lblStPasses">
+        <property name="text"><string>Spatiotemporal passes:</string></property>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <widget class="QSpinBox" name="sp_st_passes">
+        <property name="maximum"><number>10</number></property>
+        <property name="value"><number>3</number></property>
+        <property name="toolTip">
+         <string>Number of times the N×N×N box filter is applied — the same as pressing Spatiotemporal N times in OMAP2014.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="6" column="1">
+       <widget class="QCheckBox" name="chk_raw_mode">
+        <property name="text"><string>No smoothing (raw signal)</string></property>
+        <property name="toolTip">
+         <string>Turn all smoothing off and work from the raw signal. Polarity correction, baseline-drift removal and normalisation still apply — only the filtering is skipped.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="7" column="1">
+       <widget class="QLabel" name="lbl_st_eq">
+        <property name="text"><string/></property>
+        <property name="styleSheet">
+         <string notr="true">color:#8b95a1;font-size:10px;</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="8" column="0" colspan="2">
+       <widget class="QPushButton" name="btn_reprocess">
+        <property name="text"><string>Apply / Reprocess</string></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+
+   <!-- ======================= Beat detection ======================= -->
+   <item>
+    <widget class="QGroupBox" name="grpBeat">
+     <property name="title"><string>Beat detection</string></property>
+     <property name="toolTip">
+      <string>Finds the paced beats once, on one channel, and shares them with the other. They set the beat marks, the reported cycle length, which beat the Maps tab shows, and which beats a multi-beat ROI analysis averages over.</string>
+     </property>
+     <layout class="QFormLayout" name="layBeat">
+
+      <item row="0" column="0">
+       <widget class="QLabel" name="lblRef">
+        <property name="text"><string>Reference:</string></property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QComboBox" name="cmb_ref">
+        <property name="toolTip">
+         <string>Which channel's trace the beats are found on. Both cameras are triggered together, so one detection serves both; pick whichever channel looks cleaner.</string>
+        </property>
+        <item><property name="text"><string>Ca</string></property></item>
+        <item><property name="text"><string>Vm</string></property></item>
+       </widget>
+      </item>
+
+      <item row="1" column="0">
+       <widget class="QLabel" name="lblCycle">
+        <property name="text"><string>Min cycle (ms):</string></property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QDoubleSpinBox" name="sp_cycle">
+        <property name="decimals"><number>1</number></property>
+        <property name="minimum"><double>10.0</double></property>
+        <property name="maximum"><double>2000.0</double></property>
+        <property name="singleStep"><double>5.0</double></property>
+        <property name="value"><double>80.0</double></property>
+        <property name="toolTip">
+         <string>Minimum spacing between two beats. Keep it comfortably below the real cycle length.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="2" column="0">
+       <widget class="QLabel" name="lblProm">
+        <property name="text"><string>Prominence frac:</string></property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QDoubleSpinBox" name="sp_prom">
+        <property name="decimals"><number>3</number></property>
+        <property name="minimum"><double>0.02</double></property>
+        <property name="maximum"><double>1.0</double></property>
+        <property name="singleStep"><double>0.02</double></property>
+        <property name="value"><double>0.2</double></property>
+        <property name="toolTip">
+         <string>How tall a peak must stand out, as a fraction of the signal range. Detection is adaptive: if this rejects everything the threshold is relaxed automatically.</string>
+        </property>
+       </widget>
+      </item>
+
+      <item row="3" column="0" colspan="2">
+       <widget class="QPushButton" name="btn_beats">
+        <property name="text"><string>Detect beats</string></property>
+       </widget>
+      </item>
+
+      <item row="4" column="0">
+       <widget class="QLabel" name="lblResult">
+        <property name="text"><string>Result:</string></property>
+       </widget>
+      </item>
+      <item row="4" column="1">
+       <widget class="QLabel" name="lbl_beats">
+        <property name="text"><string>—</string></property>
+       </widget>
+      </item>
+
+      <item row="5" column="0">
+       <widget class="QLabel" name="lblBeatNo">
+        <property name="text"><string>Beat #:</string></property>
+       </widget>
+      </item>
+      <item row="5" column="1">
+       <widget class="QSpinBox" name="sp_beat">
+        <property name="toolTip">
+         <string>Which beat the Maps tab displays. Changing it also moves the time cursor to that beat.</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+
+   <!-- ========================== Map view ========================== -->
+   <item>
+    <widget class="QGroupBox" name="grpMap">
+     <property name="title"><string>Map view</string></property>
+     <layout class="QFormLayout" name="layMap">
+      <item row="0" column="0">
+       <widget class="QLabel" name="lblShow">
+        <property name="text"><string>Show:</string></property>
+       </widget>
+      </item>
+      <item row="0" column="1">
+       <widget class="QComboBox" name="cmb_map"/>
+      </item>
+      <item row="1" column="0">
+       <widget class="QLabel" name="lblChan">
+        <property name="text"><string>Channel:</string></property>
+       </widget>
+      </item>
+      <item row="1" column="1">
+       <widget class="QComboBox" name="cmb_show_chan"/>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="lblPx">
+        <property name="text"><string>Pixel size (mm):</string></property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QDoubleSpinBox" name="sp_px">
+        <property name="decimals"><number>3</number></property>
+        <property name="minimum"><double>0.001</double></property>
+        <property name="maximum"><double>5.0</double></property>
+        <property name="singleStep"><double>0.01</double></property>
+        <property name="value"><double>0.1</double></property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+
+   <!-- =========================== Export =========================== -->
+   <item>
+    <widget class="QGroupBox" name="grpExport">
+     <property name="title"><string>Export</string></property>
+     <layout class="QVBoxLayout" name="layExport">
+      <item>
+       <widget class="QPushButton" name="btn_roi_csv">
+        <property name="text"><string>ROI APD/CaTD → Excel</string></property>
+        <property name="toolTip">
+         <string>Open the regional analysis in Excel straight away: every measured point, the per-pixel and per-beat means, and a summary. The file is a temporary copy — use Save As in Excel to keep it, or use Save as… in the results window to choose a location first.</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_roi_csv_save_as">
+        <property name="text"><string>ROI APD/CaTD → Save as…</string></property>
+        <property name="toolTip">
+         <string>Choose where to write the workbook (or a CSV) instead of opening it</string>
+        </property>
+       </widget>
+      </item>
+     </layout>
+    </widget>
+   </item>
+
+   <item>
+    <widget class="QPushButton" name="btn_perf">
+     <property name="text"><string>Show timings…</string></property>
+     <property name="toolTip">
+      <string>How long each interface step is taking — use this to pin down any sluggishness</string>
+     </property>
+    </widget>
+   </item>
+
+   <item>
+    <spacer name="bottomSpacer">
+     <property name="orientation"><enum>Qt::Vertical</enum></property>
+     <property name="sizeHint" stdset="0">
+      <size><width>20</width><height>40</height></size>
+     </property>
+    </spacer>
+   </item>
+
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

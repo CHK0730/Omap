@@ -1,0 +1,20 @@
+# local Python environment and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# macOS
+.DS_Store
+._*
+# built app bundle and local backups
+*.app/
+_backup*/
+# recordings, results and lab data stay out of the repository
+*.rsd
+*.rsh
+*.rsm
+*.xlsx
+*.npz
+Omap test/
+ROI參考/
+omap_results/

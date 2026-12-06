@@ -1,0 +1,357 @@
+/* OMap-Mac V4 — Apple Human Interface Guidelines theme.
+
+   A template: every @token@ is filled from omap/appearance.py (PALETTES),
+   once for light mode and once for dark mode, when the program starts.
+   @UI_DIR@ becomes the folder holding the images; @mode@ is light or dark.
+
+   Light:  #F5F5F7 window, #FFFFFF cards.   Dark: #000000 window, #1C1C1E
+   cards.  #007AFF is the only interactive accent.  Large radii (16–24 px),
+   1 px hairlines, pill-shaped buttons.  Shadows, the switch look of check
+   boxes, the segmented controls and all motion are drawn in appearance.py —
+   a Qt stylesheet cannot express them. */
+
+QWidget {
+  color: @text@;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+QMainWindow, QWidget#ControlPanel, QWidget#AppCanvas {
+  background: @bg@;
+}
+QWidget#ChannelsPanel { background: transparent; }
+
+QScrollArea, QScrollArea > QWidget > QWidget#ControlPanel {
+  background: transparent;
+  border: none;
+}
+
+/* ---- navigation bar (title + segmented tab switcher) ---------------- */
+QWidget#NavBar {
+  background: @navbar@;
+  border-bottom: 1px solid @hairline@;
+}
+QLabel#AppTitle { color: @text@; font-size: 22px; font-weight: 700; }
+QLabel#AppSubtitle { color: @text2@; font-size: 12px; font-weight: 500; }
+
+/* ---- cards: group boxes ---------------------------------------------- */
+/* Section title sits above the card, as in System Settings / iOS grouped
+   lists.  margin-top must leave room for it. */
+QGroupBox {
+  background: @card@;
+  border: 1px solid @hairline@;
+  border-radius: 18px;
+  margin-top: 28px;
+  padding: 14px 12px 12px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+QGroupBox::title {
+  subcontrol-origin: margin;
+  subcontrol-position: top left;
+  left: 8px;
+  top: 4px;
+  padding: 0 0 6px 0;
+  color: @text@;
+}
+
+/* ---- buttons: pills ---------------------------------------------------- */
+QPushButton {
+  background: @fill@;
+  color: @text@;
+  border: none;
+  border-radius: 15px;
+  min-height: 30px;
+  max-height: 30px;
+  padding: 0 16px;
+  font-weight: 500;
+}
+QPushButton:hover { background: @fill_hover@; }
+QPushButton:pressed { background: @fill_pressed@; }
+QPushButton:disabled { color: @text3@; background: @fill@; }
+QPushButton:checked {
+  background: @accent_tint@;
+  color: @accent@;
+  font-weight: 600;
+}
+QPushButton:checked:hover { background: @accent_tint_hover@; }
+
+/* prominent (filled) buttons: the primary action of each area */
+QPushButton#btn_open, QPushButton#btn_roi_stats, QPushButton#btn_reprocess,
+QPushButton#btn_ca_analyse, QPushButton#btn_ap_analyse, QPushButton:default {
+  background: @accent@;
+  color: @on_accent@;
+  font-weight: 600;
+}
+QPushButton#btn_open:hover, QPushButton#btn_roi_stats:hover,
+QPushButton#btn_reprocess:hover, QPushButton#btn_ca_analyse:hover,
+QPushButton#btn_ap_analyse:hover, QPushButton:default:hover {
+  background: @accent_hover@;
+}
+QPushButton#btn_open:pressed, QPushButton#btn_roi_stats:pressed,
+QPushButton#btn_reprocess:pressed, QPushButton#btn_ca_analyse:pressed,
+QPushButton#btn_ap_analyse:pressed, QPushButton:default:pressed {
+  background: @accent_pressed@;
+}
+QPushButton#btn_open:disabled, QPushButton#btn_roi_stats:disabled,
+QPushButton#btn_reprocess:disabled, QPushButton#btn_ca_analyse:disabled,
+QPushButton#btn_ap_analyse:disabled {
+  background: @accent_tint@;
+  color: @on_accent@;
+}
+
+/* the big transport button */
+QPushButton#btn_play { min-width: 92px; }
+
+/* ---- text fields, spin boxes, pop-up buttons --------------------------- */
+QDoubleSpinBox, QSpinBox, QComboBox, QLineEdit {
+  background: @fill@;
+  color: @text@;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  padding: 4px 10px;
+  min-height: 20px;
+  selection-background-color: @accent@;
+  selection-color: #FFFFFF;
+}
+QDoubleSpinBox:hover, QSpinBox:hover, QComboBox:hover, QLineEdit:hover {
+  background: @fill_hover@;
+}
+QDoubleSpinBox:focus, QSpinBox:focus, QComboBox:focus, QLineEdit:focus {
+  border: 1px solid @accent@;
+  background: @card@;
+}
+QDoubleSpinBox:disabled, QSpinBox:disabled, QComboBox:disabled,
+QLineEdit:disabled { color: @text3@; }
+
+/* Styling ::up-button / ::down-button replaces the native stepper and its
+   arrow, so the chevrons come from images (drawn at 2× for Retina). */
+QDoubleSpinBox::up-button, QSpinBox::up-button {
+  subcontrol-origin: border;
+  subcontrol-position: top right;
+  background: transparent;
+  border: none;
+  border-top-right-radius: 10px;
+  width: 20px;
+  margin: 2px 2px 0 0;
+}
+QDoubleSpinBox::down-button, QSpinBox::down-button {
+  subcontrol-origin: border;
+  subcontrol-position: bottom right;
+  background: transparent;
+  border: none;
+  border-bottom-right-radius: 10px;
+  width: 20px;
+  margin: 0 2px 2px 0;
+}
+QDoubleSpinBox::up-button:hover, QSpinBox::up-button:hover,
+QDoubleSpinBox::down-button:hover, QSpinBox::down-button:hover {
+  background: @fill_pressed@;
+}
+QDoubleSpinBox::up-arrow, QSpinBox::up-arrow {
+  image: url("@UI_DIR@/chevron_up_@mode@.png");
+  width: 9px; height: 5px;
+}
+QDoubleSpinBox::down-arrow, QSpinBox::down-arrow {
+  image: url("@UI_DIR@/chevron_down_@mode@.png");
+  width: 9px; height: 5px;
+}
+QDoubleSpinBox::up-arrow:disabled, QSpinBox::up-arrow:disabled,
+QDoubleSpinBox::up-arrow:off, QSpinBox::up-arrow:off {
+  image: url("@UI_DIR@/chevron_up_off_@mode@.png");
+}
+QDoubleSpinBox::down-arrow:disabled, QSpinBox::down-arrow:disabled,
+QDoubleSpinBox::down-arrow:off, QSpinBox::down-arrow:off {
+  image: url("@UI_DIR@/chevron_down_off_@mode@.png");
+}
+
+/* pop-up buttons: macOS double chevron */
+QComboBox { padding-right: 22px; padding-left: 10px; }
+QComboBox::drop-down {
+  subcontrol-origin: padding;
+  subcontrol-position: center right;
+  width: 24px;
+  border: none;
+  background: transparent;
+}
+QComboBox::down-arrow {
+  image: url("@UI_DIR@/updown_@mode@.png");
+  width: 7px; height: 11px;
+  margin-right: 8px;
+}
+QComboBox::down-arrow:disabled {
+  image: url("@UI_DIR@/updown_off_@mode@.png");
+}
+/* the list is a window of its own; it is made translucent in code so these
+   rounded corners show */
+QComboBox QFrame {
+  background: transparent;
+  border: none;
+}
+QComboBox QAbstractItemView {
+  background: @elevated@;
+  color: @text@;
+  border: 1px solid @hairline@;
+  border-radius: 12px;
+  padding: 5px;
+  outline: none;
+  selection-background-color: @accent@;
+  selection-color: #FFFFFF;
+}
+QComboBox QAbstractItemView::item {
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: 7px;
+}
+QComboBox QAbstractItemView::item:hover,
+QComboBox QAbstractItemView::item:selected {
+  background: @accent@;
+  color: #FFFFFF;
+}
+
+/* ---- switches and radios ------------------------------------------------- */
+/* The indicator itself is drawn by AppleStyle (an animated iOS switch); no
+   ::indicator rule here, or Qt would bypass it. */
+QCheckBox, QRadioButton { spacing: 8px; color: @text@; }
+QCheckBox:disabled, QRadioButton:disabled { color: @text3@; }
+
+/* ---- labels ----------------------------------------------------------- */
+QLabel { color: @text@; }
+QLabel:disabled { color: @text3@; }
+QLabel#lbl_file { font-size: 15px; font-weight: 600; color: @text@; }
+QLabel#lbl_beats, QLabel#lbl_st_eq, QLabel#lbl_align { color: @text2@; font-size: 12px; }
+
+/* ---- the content card (tab pages) ------------------------------------ */
+QTabWidget::pane {
+  background: @card@;
+  border: 1px solid @hairline@;
+  border-radius: 22px;
+  top: 0px;
+}
+QTabWidget > QStackedWidget { background: transparent; }
+/* (the tab bar is replaced by a segmented control; styled for completeness) */
+QTabBar::tab {
+  background: transparent;
+  color: @text2@;
+  padding: 6px 14px;
+  border-radius: 14px;
+}
+QTabBar::tab:selected { background: @card@; color: @text@; }
+
+/* ---- progress bar ---------------------------------------------------- */
+QProgressBar {
+  background: @fill@;
+  border: none;
+  border-radius: 3px;
+  max-height: 6px;
+  min-height: 6px;
+  text-align: center;
+  color: transparent;
+}
+QProgressBar::chunk { background: @accent@; border-radius: 3px; }
+
+/* ---- slider (frame scrubber) --------------------------------------------- */
+QSlider { min-height: 26px; }
+QSlider::groove:horizontal {
+  background: @fill_pressed@;
+  height: 4px;
+  border-radius: 2px;
+}
+QSlider::sub-page:horizontal { background: @accent@; border-radius: 2px; }
+QSlider::add-page:horizontal { background: @fill_pressed@; border-radius: 2px; }
+QSlider::handle:horizontal {
+  background: #FFFFFF;
+  border: 0.5px solid rgba(0, 0, 0, 0.12);
+  width: 22px;
+  height: 22px;
+  margin: -9px 0;
+  border-radius: 11px;
+}
+QSlider::handle:horizontal:hover { border: 0.5px solid rgba(0, 0, 0, 0.22); }
+
+/* ---- dialogs ------------------------------------------------------------ */
+QDialog { background: @card@; }
+QMessageBox { background: @elevated@; }
+QMessageBox QLabel { color: @text@; }
+QPlainTextEdit {
+  background: @card@;
+  color: @text@;
+  border: 1px solid @hairline@;
+  border-radius: 14px;
+  padding: 8px;
+  font-family: Menlo, monospace;
+  font-size: 11px;
+}
+
+/* ---- tables ------------------------------------------------------------- */
+QTableWidget, QTableView {
+  background: @card@;
+  alternate-background-color: @bg@;
+  gridline-color: @separator@;
+  border: 1px solid @hairline@;
+  border-radius: 14px;
+  selection-background-color: @accent_tint@;
+  selection-color: @text@;
+}
+QHeaderView { background: transparent; }
+QHeaderView::section {
+  background: @card@;
+  color: @text2@;
+  border: none;
+  border-bottom: 1px solid @separator@;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+}
+QTableCornerButton::section { background: @card@; border: none; }
+
+/* ---- the small X-scale stepper buttons ----------------------------------- */
+QToolButton {
+  background: @fill@;
+  border: none;
+  border-radius: 5px;
+}
+QToolButton:hover { background: @fill_hover@; }
+QToolButton:pressed { background: @accent@; }
+
+/* ---- splitters: an invisible gutter with a hairline -------------------- */
+QSplitter::handle { background: transparent; }
+QSplitter::handle:horizontal { width: 10px; }
+QSplitter::handle:vertical { height: 10px; }
+QSplitter::handle:hover { background: @accent_tint@; border-radius: 4px; }
+
+/* ---- overlay-style scroll bars ------------------------------------------- */
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px; }
+QScrollBar::handle:vertical {
+  background: @scroll@; border-radius: 3px; min-height: 36px; margin: 0 1px;
+}
+QScrollBar::handle:horizontal {
+  background: @scroll@; border-radius: 3px; min-width: 36px; margin: 1px 0;
+}
+QScrollBar::handle:hover { background: @scroll_hover@; }
+QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
+
+/* ---- menus and tooltips ------------------------------------------------ */
+QMenu {
+  background: @elevated@;
+  border: 1px solid @hairline@;
+  border-radius: 12px;
+  padding: 5px;
+}
+QMenu::item { padding: 5px 22px 5px 12px; border-radius: 7px; }
+QMenu::item:selected { background: @accent@; color: #FFFFFF; }
+QMenu::separator { height: 1px; background: @separator@; margin: 5px 8px; }
+QToolTip {
+  background: @tooltip@;
+  color: @text@;
+  border: 1px solid @hairline@;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+}
+
+/* ---- status bar ------------------------------------------------------- */
+QStatusBar { background: @bg@; color: @text2@; font-size: 12px; }
+QStatusBar::item { border: none; }

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OMap-Mac channel settings (shown in the Channels dialog).
+
+  Edit with Qt Designer:  .venv/bin/pyside6-designer
+  Do not rename or delete the controls the program looks up:
+  cmb_vm, chk_mirror, cmb_pol_vm, cmb_pol_ca, lbl_align
+-->
+<ui version="4.0">
+ <class>ChannelsPanel</class>
+ <widget class="QWidget" name="ChannelsPanel">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>420</width><height>200</height></rect>
+  </property>
+  <property name="toolTip">
+   <string>A dual recording holds two cameras (files ending A and B): one sees the voltage dye, the other calcium. These settings say which is which, how the two views line up, and which way each signal points.</string>
+  </property>
+  <layout class="QFormLayout" name="layChannels">
+
+   <item row="0" column="0">
+    <widget class="QLabel" name="lblSource">
+     <property name="text"><string>Voltage source:</string></property>
+    </widget>
+   </item>
+   <item row="0" column="1">
+    <widget class="QComboBox" name="cmb_vm">
+     <property name="toolTip">
+      <string>Which camera recorded the voltage dye. Auto decides from the kinetics: the calcium transient decays more slowly than the action potential. Getting it backwards would swap every APD and CaTD.</string>
+     </property>
+     <item><property name="text"><string>Auto</string></property></item>
+     <item><property name="text"><string>A = Vm</string></property></item>
+     <item><property name="text"><string>B = Vm</string></property></item>
+    </widget>
+   </item>
+
+   <item row="1" column="1">
+    <widget class="QCheckBox" name="chk_mirror">
+     <property name="text"><string>Mirror 2nd camera</string></property>
+     <property name="toolTip">
+      <string>Flip the second camera left-right so the two views cover the same tissue. Decided by correlating the two images, not from the .rsh cam2_mirror flag — that flag records that the acquisition software already corrected the camera.</string>
+     </property>
+    </widget>
+   </item>
+
+   <item row="2" column="0">
+    <widget class="QLabel" name="lblPolVm">
+     <property name="text"><string>Vm polarity:</string></property>
+    </widget>
+   </item>
+   <item row="2" column="1">
+    <widget class="QComboBox" name="cmb_pol_vm">
+     <property name="toolTip">
+      <string>Which way the voltage signal points. Auto uses the skewness of the derivative — cardiac signals rise far faster than they decay. Check against the waveform: the upstroke should be sharp and the decay slower.</string>
+     </property>
+     <item><property name="text"><string>Auto</string></property></item>
+     <item><property name="text"><string>Normal</string></property></item>
+     <item><property name="text"><string>Inverted</string></property></item>
+    </widget>
+   </item>
+
+   <item row="3" column="0">
+    <widget class="QLabel" name="lblPolCa">
+     <property name="text"><string>Ca polarity:</string></property>
+    </widget>
+   </item>
+   <item row="3" column="1">
+    <widget class="QComboBox" name="cmb_pol_ca">
+     <property name="toolTip">
+      <string>Which way the calcium signal points. Auto uses the skewness of the derivative — cardiac signals rise far faster than they decay.</string>
+     </property>
+     <item><property name="text"><string>Auto</string></property></item>
+     <item><property name="text"><string>Normal</string></property></item>
+     <item><property name="text"><string>Inverted</string></property></item>
+    </widget>
+   </item>
+
+   <item row="4" column="0" colspan="2">
+    <widget class="QLabel" name="lbl_align">
+     <property name="text"><string/></property>
+     <property name="wordWrap"><bool>true</bool></property>
+     <property name="styleSheet">
+      <string notr="true">color:#8b95a1;font-size:10px;</string>
+     </property>
+    </widget>
+   </item>
+
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
