@@ -2,11 +2,17 @@
 apd.py -- action-potential kinetics, focused on the Phase 0 upstroke.
 
 The headline upstroke parameter is the **upstroke duration (rise time)** --
-the 10%-to-90% rise of the action potential.  A maximum-velocity (dV/dt max)
-measure is deliberately *not* reported: optical Vm is a relative fluorescence
-signal (ΔF/F) with no absolute calibration, so an absolute slope has no
-physical meaning; the rise time is the reliable, calibration-free descriptor
-of Phase 0.
+the 10%-to-90% rise of the action potential, the reliable, calibration-free
+descriptor of Phase 0.
+
+The maximum upstroke velocity (dV/dt max) is reported too, on request, but
+read it with care: optical Vm is a relative fluorescence signal (ΔF/F) with
+no absolute calibration, so it is given in signal units per ms and, more
+usefully, normalised to the beat's own amplitude (% of amplitude per ms).
+Even normalised it is only a relative index: at 1 kHz a mouse upstroke spans
+a few frames, and the spatiotemporal smoothing, the dye response and the
+optical depth averaging all flatten it, so values are far below
+microelectrode dV/dt and depend on the acquisition and filter settings.
 
 Meant to run on an ensemble-averaged action potential (the ROI mean averaged
 over beats), so the landmarks are read from a clean waveform.
@@ -36,6 +42,10 @@ class APParams:
     # --- Phase 0 upstroke ---
     rise_time_ms: float = np.nan        # upstroke duration, 10% -> 90%
     ttp_ms: float = np.nan              # t0 -> peak
+    # maximum upstroke velocity (dF/dt max on the rise, foot -> peak); see the
+    # module docstring for why it is only a relative index
+    dvdt_max: float = np.nan            # signal units per ms
+    dvdt_max_norm: float = np.nan       # % of amplitude per ms
 
     # --- repolarisation ---
     apd: dict = field(default_factory=dict)   # {30/50/80/90: ms from activation}
@@ -141,13 +151,16 @@ def analyse_ap(trace, fps, baseline=None, levels=(30, 50, 80, 90),
     # ---- activation: time of the steepest point of the upstroke ----
     # (used only as the reference for APD; the slope magnitude is not
     # reported because the optical signal is uncalibrated)
+    dvdt = np.gradient(y) / dt
+    up = dvdt[foot_i:peak_idx + 1]
+    if up.size:
+        p.dvdt_max = float(np.max(up))
+        if np.isfinite(amp) and amp > 0:
+            p.dvdt_max_norm = 100.0 * p.dvdt_max / amp
     if "activation" in man:
         p.activation_ms = float(man["activation"])
-    else:
-        dvdt = np.gradient(y) / dt
-        up = dvdt[foot_i:peak_idx + 1]
-        if up.size:
-            p.activation_ms = float(t[foot_i + int(np.argmax(up))])
+    elif up.size:
+        p.activation_ms = float(t[foot_i + int(np.argmax(up))])
 
     # ---- upstroke duration: 10% -> 90% rise time ----
     t10 = man.get("10%", _interp_time(t, y, foot_i, peak_idx,
@@ -240,6 +253,14 @@ def params_table(p: APParams, levels=(30, 50, 80, 90)) -> list[tuple]:
         ("Upstroke duration (rise 10-90%)", f(p.rise_time_ms), "ms",
          "Phase 0 depolarisation duration", src("10%", "90%")),
         ("Time-to-peak (TTP)", f(p.ttp_ms), "ms", "t0 to peak",
+         src("t0", "peak")),
+        ("dV/dt max (normalised)", f(p.dvdt_max_norm), "%amp/ms",
+         "max upstroke slope / amplitude x 100; relative index only "
+         "(uncalibrated optical signal, limited by 1 kHz sampling and "
+         "smoothing)", src("t0", "peak")),
+        ("dV/dt max (signal units)", f(p.dvdt_max, 5), "ΔF/F per ms",
+         "max upstroke slope in the processed signal's units; depends on "
+         "dye loading and illumination -- do not compare across hearts",
          src("t0", "peak")),
         ("Activation time", f(p.activation_ms), "ms",
          "steepest point of the upstroke; APD reference",

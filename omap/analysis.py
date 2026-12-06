@@ -690,6 +690,8 @@ class MapResult:
     apd: dict = field(default_factory=dict)   # level -> (H, W) ms
     amplitude: np.ndarray | None = None
     ttp: np.ndarray | None = None     # time-to-peak
+    # max upstroke slope / amplitude, % of amplitude per ms (relative index)
+    dvdt: np.ndarray | None = None
     tau: np.ndarray | None = None
     mask: np.ndarray | None = None
     fps: float = 1000.0
@@ -791,12 +793,14 @@ def compute_maps(proc, peak_frame: int,
     apd_maps = {lvl: np.full((h, w), nan) for lvl in levels}
     amp_map = np.full((h, w), nan)
     ttp_map = np.full((h, w), nan)
+    dvdt_map = np.full((h, w), nan)
     tau_map = np.full((h, w), nan) if compute_tau else None
 
     ys, xs = np.where(mask)
     if len(ys) == 0:
         return MapResult(activation=activation, apd=apd_maps,
                          amplitude=amp_map, ttp=ttp_map, tau=tau_map,
+                         dvdt=dvdt_map,
                          mask=mask, fps=fps, beat_index=peak_frame)
 
     P = win[:, ys, xs].astype(np.float64)     # (Tw, Npx)
@@ -900,6 +904,10 @@ def compute_maps(proc, peak_frame: int,
     activation[ys, xs] = np.where(good, activation_flat, nan)
     amp_map[ys, xs] = np.where(good, amp, nan)
     ttp_map[ys, xs] = np.where(good, ttp_flat, nan)
+    # dF/dt max (signal per s -> per ms) as % of the pixel's amplitude
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dvdt_flat = np.where(amp > 0, 100.0 * (up_slope / 1000.0) / amp, nan)
+    dvdt_map[ys, xs] = np.where(good, dvdt_flat, nan)
 
     # zero is the earliest pixel that actually has an upstroke, so the rejected
     # ones cannot drag the origin of the map with them
@@ -918,6 +926,7 @@ def compute_maps(proc, peak_frame: int,
         flags["foot"] = foot_stats
     return MapResult(activation=activation, apd=apd_maps,
                      amplitude=amp_map, ttp=ttp_map, tau=tau_map,
+                     dvdt=dvdt_map,
                      mask=mask, fps=fps, beat_index=peak_frame,
                      cycle_length_ms=(float(cycle_length_ms)
                                       if cycle_length_ms is not None
@@ -1541,7 +1550,7 @@ def roi_statistics(proc, roi_mask: np.ndarray, beats,
     # stacks of per-pixel values, one row per beat
     stacks = {k: [] for k in keys}
     stacks.update({"tau_ms": [], "amplitude": [], "activation_ms": [],
-                   "time_to_peak_ms": []})
+                   "time_to_peak_ms": [], "dvdt_max_pct_per_ms": []})
     # OMAP2014-compatible durations (omap2014.py), stored next to the V3 ones
     o_keys = ([f"{k}{o2014.SUFFIX}" for k in keys] if omap2014_compat
               else [])
@@ -1597,6 +1606,9 @@ def roi_statistics(proc, roi_mask: np.ndarray, beats,
         stacks["amplitude"].append(mr.amplitude[ys, xs])
         stacks["activation_ms"].append(mr.activation[ys, xs])
         stacks["time_to_peak_ms"].append(mr.ttp[ys, xs])
+        stacks["dvdt_max_pct_per_ms"].append(
+            mr.dvdt[ys, xs] if mr.dvdt is not None
+            else np.full(len(ys), np.nan))
         if o_keys or omap2014_rules:
             # OMAP2014 applies one window to every pixel: the drawn range for
             # a hand-bracketed beat, otherwise foot-to-next-foot of the ROI
@@ -1631,6 +1643,8 @@ def roi_statistics(proc, roi_mask: np.ndarray, beats,
                                        else np.nan)
         row["tau_mean_ms"] = _r(map_stats(mr.tau)["mean"])
         row["amplitude_mean"] = _r(map_stats(mr.amplitude)["mean"], 4)
+        if mr.dvdt is not None:
+            row["dvdt_max_mean_pct_per_ms"] = _r(map_stats(mr.dvdt)["mean"])
         act = map_stats(mr.activation)
         row["activation_spread_ms"] = _r(act["max"] - act["min"]
                                          if act["n"] else np.nan)

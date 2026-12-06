@@ -871,7 +871,8 @@ def combined_points_table(roi_results: dict, levels=(50, 80, 90)):
     if n_px == 0 or n_beats == 0:
         return [], iter(()), 0
 
-    params = ["tau_ms", "amplitude", "activation_ms", "time_to_peak_ms"]
+    params = ["tau_ms", "amplitude", "activation_ms", "time_to_peak_ms",
+              "dvdt_max_pct_per_ms"]
     cols = ["beat_no", "beat_ms", "y", "x"]
     spec = []                      # (role, source_key, column_name)
     for role in roles:
@@ -1223,7 +1224,8 @@ def export_roi_excel(roi_results: dict, path: str, progress=None,
         lab = "CaTD" if role == "Ca" else "APD"
         order = ([f"{lab}{l}" for l in res.levels] +
                  [f"{lab}{l}{o2014.SUFFIX}" for l in res.levels] +
-                 ["tau_ms", "amplitude", "activation_ms", "time_to_peak_ms"])
+                 ["tau_ms", "amplitude", "activation_ms", "time_to_peak_ms",
+                  "dvdt_max_pct_per_ms"])
         order = [k for k in order if k in res.raw]
 
         # ---- per-channel points, when the windows differ ----

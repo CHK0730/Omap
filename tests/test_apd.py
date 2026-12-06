@@ -1,8 +1,8 @@
 """
 Unit tests for the action-potential kinetics (omap/apd.py).
 
-The upstroke is described by its duration (10-90% rise time); no absolute
-slope (dV/dt max) is reported because optical Vm is uncalibrated.
+The upstroke is described by its duration (10-90% rise time) and, as a
+relative index only, by dV/dt max normalised to the amplitude.
 
 Run:  python tests/test_apd.py
 """
@@ -46,14 +46,15 @@ def test_rise_time_is_amplitude_independent():
     assert abs(small.rise_time_ms - big.rise_time_ms) < 1.0
 
 
-def test_no_dvdt_field_is_reported():
-    """dV/dt max was removed on purpose (uncalibrated optical signal)."""
+def test_no_absolute_mv_dvdt_is_reported():
+    """dV/dt is given only in signal units and normalised to amplitude:
+    the optical signal has no voltage calibration, so no mV/ms value (or
+    assumed AP amplitude to convert with) may appear."""
     p = apd.analyse_ap(_ap(), 1000.0)
-    for gone in ("dvdt_max", "dvdt_max_norm", "dvdt_max_mv_ms",
-                 "assumed_amplitude_mv", "dvdt_curve"):
-        assert gone not in p.__dataclass_fields__, f"{gone} should be removed"
-    names = [r[0] for r in apd.params_table(p)]
-    assert not any("dV/dt" in n for n in names), "dV/dt row still in table"
+    for gone in ("dvdt_max_mv_ms", "assumed_amplitude_mv"):
+        assert gone not in p.__dataclass_fields__, gone
+    units = [r[2] for r in apd.params_table(p)]
+    assert not any("mV" in u for u in units)
 
 
 def test_activation_is_on_the_upstroke():
@@ -132,3 +133,47 @@ if __name__ == "__main__":
                 print(f"FAIL {name}: {exc}")
     print("ALL PASSED" if not failures else f"{failures} FAILED")
     sys.exit(1 if failures else 0)
+
+
+def test_dvdt_max_on_a_linear_upstroke():
+    """Linear rise of amplitude 2 over 10 frames at 1 kHz: slope 0.2 per ms,
+    i.e. 10 % of the amplitude per ms, whatever the amplitude."""
+    p = apd.analyse_ap(_ap(amp=2.0, upstroke_ms=10), 1000.0)
+    assert abs(p.dvdt_max - 0.2) < 0.02, p.dvdt_max
+    assert abs(p.dvdt_max_norm - 10.0) < 1.0, p.dvdt_max_norm
+    q = apd.analyse_ap(_ap(amp=0.5, upstroke_ms=10), 1000.0)
+    assert abs(q.dvdt_max_norm - p.dvdt_max_norm) < 0.5   # amplitude-free
+
+
+def test_dvdt_max_is_faster_for_a_faster_upstroke():
+    fast = apd.analyse_ap(_ap(upstroke_ms=2), 1000.0)
+    slow = apd.analyse_ap(_ap(upstroke_ms=8), 1000.0)
+    assert fast.dvdt_max_norm > slow.dvdt_max_norm
+
+
+def test_dvdt_rows_in_the_table():
+    p = apd.analyse_ap(_ap(upstroke_ms=5), 1000.0)
+    names = [r[0] for r in apd.params_table(p)]
+    assert "dV/dt max (normalised)" in names
+    assert "dV/dt max (signal units)" in names
+
+
+def test_per_pixel_dvdt_map_is_amplitude_free():
+    """compute_maps: a 10-frame linear upstroke gives ~10 % amp/ms in every
+    pixel, whatever that pixel's amplitude."""
+    import types
+    from omap import analysis
+    T, H, W = 200, 6, 6
+    t = np.arange(T)
+    amp = np.linspace(0.5, 2.0, H * W).reshape(H, W)
+    y = np.zeros(T); y[50:60] = np.arange(1, 11) / 10; y[60:80] = 1
+    y[80:] = np.exp(-(t[80:] - 80) / 30)
+    noise = np.random.default_rng(0).normal(0, 0.002, (T, H, W))
+    dff = (y[:, None, None] * amp[None] + noise).astype(np.float32)
+    proc = types.SimpleNamespace(dff=dff, fps=1000.0, mask=np.ones((H, W), bool),
+                                 frame_interval_ms=1.0, amplitude=amp,
+                                 rest_level=np.zeros((H, W)))
+    mr = analysis.compute_maps(proc, 62, pre_ms=40, post_ms=120)
+    v = mr.dvdt[np.isfinite(mr.dvdt)]
+    assert v.size == H * W
+    assert abs(v.mean() - 10.0) < 1.0 and v.max() - v.min() < 1.0
