@@ -39,8 +39,9 @@
 1. 在 https://github.com/CHK0730/Omap 按綠色 **Code → Download ZIP**，解壓縮（得到 `Omap-main` 資料夾），可以把整個資料夾移到想放的位置。電腦需要先安裝 Python 3（https://www.python.org/downloads/ ）。
 2. 雙擊資料夾裡的 **`OMap V4.app`**。這個 App 沒有 Apple 開發者簽章，macOS 第一次會擋下並顯示「無法驗證開發者」或「Apple 無法檢查是否含有惡意軟體」，請按 **完成／取消**。
 3. 打開 **系統設定 → 隱私權與安全性**，往下捲到「安全性」，會看到「已阻擋 OMap V4」，按 **強制打開（Open Anyway）**，輸入密碼後再按 **打開**。（macOS 14 以前也可以在 App 上按右鍵 → **打開**。）
-4. 第一次會開啟終端機，自動建立 Python 環境並安裝套件（需要網路，約數分鐘），完成後程式就會開啟。若 `run_gui.command` 也被擋下，對它重複第 3 步。
-5. 之後直接雙擊 `OMap V4.app` 即可，不會再出現警告。
+4. 若跳出「選擇資料夾」視窗（macOS 會把剛下載的 App 放到隱藏的暫存位置執行，App 因此找不到自己的資料夾），請選解壓縮出來的 `Omap-main` 資料夾（裡面有 `omap`、`run_gui.command`、`OMap V4.app`）。只會問這一次，之後會記住。
+5. 第一次會開啟終端機，自動建立 Python 環境並安裝套件（需要網路，約數分鐘），完成後程式就會開啟。若 `run_gui.command` 也被擋下，對它重複第 3 步。
+6. 之後直接雙擊 `OMap V4.app` 即可，不會再出現警告。
 
 > 也可以一次解除整個資料夾的下載標記：打開「終端機」，輸入 `xattr -dr com.apple.quarantine ` （最後有一個空格），把 `Omap-main` 資料夾拖進終端機視窗，按 Return。
 

@@ -6,6 +6,10 @@
 LOG="$HOME/Library/Logs/OMap-V4.log"
 mkdir -p "$(dirname "$LOG")"
 
+alert() {
+    /usr/bin/osascript -e "display dialog \"$1\" with title \"OMap V4\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
+}
+
 # The project folder: the one holding this app, so the app works wherever
 # the project was downloaded or copied to.  Each launch from inside a
 # project folder remembers it, so a copy of the app moved elsewhere (e.g. to
@@ -13,19 +17,40 @@ mkdir -p "$(dirname "$LOG")"
 APP="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="$(dirname "$APP")"
 CONF="$HOME/Library/Application Support/OMap-V4/project_dir"
+remember() { mkdir -p "$(dirname "$CONF")" && printf '%s\n' "$1" > "$CONF"; }
+
 if [ -d "$DIR/omap" ]; then
-    mkdir -p "$(dirname "$CONF")" && printf '%s\n' "$DIR" > "$CONF"
-elif [ -f "$CONF" ]; then
-    DIR="$(cat "$CONF")"
+    remember "$DIR"
+else
+    DIR=""
+    if [ -f "$CONF" ]; then
+        SAVED="$(cat "$CONF")"
+        [ -d "$SAVED/omap" ] && DIR="$SAVED"
+    fi
 fi
 
-alert() {
-    /usr/bin/osascript -e "display dialog \"$1\" with title \"OMap V4\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
-}
-
-if [ ! -d "$DIR/omap" ]; then
-    alert "The OMap program folder was not found. Keep OMap V4.app inside the downloaded project folder (next to the omap folder) and open it from there once."
-    exit 1
+# Not found: an app downloaded from the internet and opened where it was
+# unpacked is run by macOS from a hidden temporary copy ("App
+# Translocation"), so it cannot see the folder it came in.  Ask once for the
+# folder and remember it.
+if [ -z "$DIR" ]; then
+    case "$APP" in
+        */AppTranslocation/*)
+            WHY="macOS is running OMap V4 from a temporary copy, so it cannot see the folder it was downloaded in." ;;
+        *)
+            WHY="OMap V4 is not inside the OMap folder." ;;
+    esac
+    PICK="$(/usr/bin/osascript -e "POSIX path of (choose folder with prompt \"$WHY Choose the OMap folder (the one that contains the omap folder and run_gui.command). This is asked only once.\")" 2>/dev/null)"
+    PICK="${PICK%/}"
+    if [ -n "$PICK" ] && [ -d "$PICK/omap" ]; then
+        DIR="$PICK"
+        remember "$DIR"
+    elif [ -n "$PICK" ]; then
+        alert "That folder does not contain the omap program folder. Open OMap V4 again and choose the folder you downloaded (it contains omap, run_gui.command and OMap V4.app)."
+        exit 1
+    else
+        exit 0          # the user cancelled
+    fi
 fi
 cd "$DIR" || exit 1
 
