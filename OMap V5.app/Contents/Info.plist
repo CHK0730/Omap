@@ -3,15 +3,15 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>OMap V4</string>
+	<string>OMap V5</string>
 	<key>CFBundleDisplayName</key>
-	<string>OMap V4</string>
+	<string>OMap V5</string>
 	<key>CFBundleIdentifier</key>
-	<string>local.omap.v4</string>
+	<string>local.omap.v5</string>
 	<key>CFBundleVersion</key>
-	<string>4.0</string>
+	<string>5.0</string>
 	<key>CFBundleShortVersionString</key>
-	<string>4.0</string>
+	<string>5.0</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleExecutable</key>

@@ -1263,3 +1263,276 @@ def install(app):
     app._apple_popup = PopupRounder(app)
     for flt in (app._apple_press, app._apple_sheet, app._apple_popup):
         app.installEventFilter(flt)
+
+
+# --------------------------------------------------------------------------- #
+# Liquid-glass capsules (V5): painted by hand, so the rounded shape does not
+# depend on the platform style honouring a stylesheet border-radius.
+# --------------------------------------------------------------------------- #
+def _glass_colors():
+    dark = mode() == "dark"
+    if dark:
+        return {"top": QtGui.QColor(255, 255, 255, 46),
+                "bottom": QtGui.QColor(255, 255, 255, 18),
+                "edge": QtGui.QColor(255, 255, 255, 60),
+                "hi": QtGui.QColor(255, 255, 255, 110),
+                "text": QtGui.QColor("#FFFFFF"),
+                "shadow": 0.45}
+    return {"top": QtGui.QColor(255, 255, 255, 235),
+            "bottom": QtGui.QColor(255, 255, 255, 170),
+            "edge": QtGui.QColor(0, 0, 0, 28),
+            "hi": QtGui.QColor(255, 255, 255, 255),
+            "text": QtGui.QColor("#1D1D1F"),
+            "shadow": 0.16}
+
+
+def paint_glass(p, rect, radius, tint=None, pressed=False, hover=False,
+                shadow=True, dpr=2.0):
+    """A translucent capsule: soft shadow, a vertical frosted gradient, a
+    thin edge and a bright highlight along the top -- Apple's glass look.
+    ``tint`` (QColor) fills it with a colour instead (e.g. the accent)."""
+    c = _glass_colors()
+    r = QtCore.QRectF(rect)
+    if shadow:
+        try:
+            draw_shadow(p, r, radius, 6, c["shadow"], dpr)
+        except Exception:
+            pass
+    path = QtGui.QPainterPath()
+    path.addRoundedRect(r, radius, radius)
+    g = QtGui.QLinearGradient(r.topLeft(), r.bottomLeft())
+    if tint is not None:
+        top = QtGui.QColor(tint).lighter(118 if not pressed else 100)
+        bot = QtGui.QColor(tint).darker(100 if not pressed else 112)
+        if hover and not pressed:
+            top, bot = top.lighter(108), bot.lighter(108)
+        g.setColorAt(0.0, top)
+        g.setColorAt(1.0, bot)
+    else:
+        top, bot = QtGui.QColor(c["top"]), QtGui.QColor(c["bottom"])
+        k = 1.6 if hover and not pressed else (0.7 if pressed else 1.0)
+        top.setAlpha(min(255, int(top.alpha() * k)))
+        bot.setAlpha(min(255, int(bot.alpha() * k)))
+        g.setColorAt(0.0, top)
+        g.setColorAt(1.0, bot)
+    p.fillPath(path, QtGui.QBrush(g))
+    # edge
+    p.setPen(QtGui.QPen(c["edge"] if tint is None
+                        else QtGui.QColor(255, 255, 255, 70), 1.0))
+    p.setBrush(QtCore.Qt.NoBrush)
+    p.drawPath(path)
+    # specular highlight on the upper rim
+    hg = QtGui.QLinearGradient(r.topLeft(), QtCore.QPointF(r.left(), r.center().y()))
+    hi = QtGui.QColor(c["hi"])
+    hg.setColorAt(0.0, hi)
+    hi0 = QtGui.QColor(hi)
+    hi0.setAlpha(0)
+    hg.setColorAt(1.0, hi0)
+    inner = QtGui.QPainterPath()
+    inner.addRoundedRect(r.adjusted(1, 1, -1, -1), radius - 1, radius - 1)
+    p.setPen(QtGui.QPen(QtGui.QBrush(hg), 1.0))
+    p.drawPath(inner)
+
+
+class GlassPill(QtWidgets.QWidget):
+    """A frosted capsule container; children are laid out inside it."""
+
+    SHADOW = 6
+
+    def __init__(self, parent=None, flat=False):
+        super().__init__(parent)
+        self._flat = flat
+        if flat:
+            self.SHADOW = 0
+        self.setAttribute(QtCore.Qt.WA_TranslucentBackground, True)
+        m = self.SHADOW
+        lay = QtWidgets.QHBoxLayout(self)
+        lay.setContentsMargins(m + 12, m + 3, m + 4, m + 3)
+        lay.setSpacing(6)
+
+    def paintEvent(self, ev):                                  # noqa: N802
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        m = self.SHADOW
+        r = QtCore.QRectF(self.rect()).adjusted(m, m, -m, -m)
+        if self._flat:
+            paint_flat(p, r, r.height() / 2.0, palette()["fill"])
+        else:
+            paint_glass(p, r, r.height() / 2.0, dpr=self.devicePixelRatioF())
+        p.end()
+
+
+class GlassButton(QtWidgets.QPushButton):
+    """A capsule button: frosted glass, or filled with ``tint``."""
+
+    def __init__(self, text, tint=None, parent=None, height=24, flat=False,
+                 font_px=12):
+        super().__init__(text, parent)
+        self._tint = QtGui.QColor(tint) if tint else None
+        self._flat = flat
+        self._hover = False
+        f = self.font()
+        f.setPixelSize(font_px)
+        f.setWeight(QtGui.QFont.DemiBold)
+        self.setFont(f)
+        w = QtGui.QFontMetrics(f).horizontalAdvance(text) + 2 * max(13, height // 2 + 2)
+        self.setFixedSize(w, height)
+        self.setCursor(QtCore.Qt.PointingHandCursor)
+        self.setFlat(True)
+        self.setStyleSheet("QPushButton{background:transparent;border:none;"
+                           "padding:0;min-height:0;}")
+
+    def enterEvent(self, ev):                                  # noqa: N802
+        self._hover = True
+        self.update()
+        super().enterEvent(ev)
+
+    def leaveEvent(self, ev):                                  # noqa: N802
+        self._hover = False
+        self.update()
+        super().leaveEvent(ev)
+
+    def paintEvent(self, ev):                                  # noqa: N802
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        r = QtCore.QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        if self._flat:
+            pal = palette()
+            if self._tint is not None:
+                c = QtGui.QColor(self._tint)
+                if self.isDown():
+                    c = c.darker(115)
+                elif self._hover:
+                    c = c.lighter(110)
+            else:
+                c = QtGui.QColor(pal["fill_pressed"] if self.isDown() else
+                                 pal["fill_hover"] if self._hover else
+                                 pal["separator_strong"])
+            paint_flat(p, r, r.height() / 2.0, c)
+            text = QtGui.QColor("#FFFFFF") if self._tint is not None \
+                else QtGui.QColor(pal["text"])
+        else:
+            paint_glass(p, r, r.height() / 2.0, tint=self._tint,
+                        pressed=self.isDown(), hover=self._hover, shadow=False,
+                        dpr=self.devicePixelRatioF())
+            text = QtGui.QColor("#FFFFFF") if self._tint is not None \
+                else _glass_colors()["text"]
+        p.setPen(text)
+        p.setFont(self.font())
+        p.drawText(self.rect(), QtCore.Qt.AlignCenter, self.text())
+        p.end()
+
+
+def paint_flat(p, rect, radius, color):
+    """A plain rounded shape in one solid colour."""
+    path = QtGui.QPainterPath()
+    path.addRoundedRect(QtCore.QRectF(rect), radius, radius)
+    p.fillPath(path, QtGui.QColor(color))
+
+
+class GlassPanel(QtWidgets.QWidget):
+    """A rounded panel that holds other widgets (no shadow); frosted glass,
+    or with ``flat`` a plain fill (the system tertiary fill)."""
+
+    def __init__(self, radius=14, parent=None, margins=(6, 6, 6, 6), flat=False):
+        super().__init__(parent)
+        self._radius = radius
+        self._flat = flat
+        self.setAttribute(QtCore.Qt.WA_TranslucentBackground, True)
+        lay = QtWidgets.QVBoxLayout(self)
+        lay.setContentsMargins(*margins)
+        lay.setSpacing(0)
+
+    def paintEvent(self, ev):                                  # noqa: N802
+        p = QtGui.QPainter(self)
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        r = QtCore.QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        if self._flat:
+            paint_flat(p, r, self._radius, palette()["fill"])
+        else:
+            paint_glass(p, r, self._radius, shadow=False,
+                        dpr=self.devicePixelRatioF())
+        p.end()
+
+
+class GlassListDelegate(QtWidgets.QStyledItemDelegate):
+    """Rows of a list as glass capsules: the selected row filled with the
+    accent, the hovered one lightly frosted.  Each item may carry
+    ``(title, detail, dot colour)`` in ``Qt.UserRole``."""
+
+    ROW_H = 30
+
+    def __init__(self, parent=None, flat=False):
+        super().__init__(parent)
+        self._flat = flat
+
+    def sizeHint(self, option, index):                         # noqa: N802
+        return QtCore.QSize(option.rect.width(), self.ROW_H)
+
+    def paint(self, p, option, index):
+        p.save()
+        p.setRenderHint(QtGui.QPainter.Antialiasing)
+        r = QtCore.QRectF(option.rect).adjusted(2, 2, -2, -2)
+        sel = bool(option.state & QtWidgets.QStyle.State_Selected)
+        hov = bool(option.state & QtWidgets.QStyle.State_MouseOver)
+        if self._flat:
+            if sel:
+                paint_flat(p, r, r.height() / 2, palette()["accent"])
+            elif hov:
+                paint_flat(p, r, r.height() / 2, palette()["fill_hover"])
+        elif sel:
+            paint_glass(p, r, r.height() / 2, tint=QtGui.QColor(palette()["accent"]),
+                        shadow=False)
+        elif hov:
+            paint_glass(p, r, r.height() / 2, hover=True, shadow=False)
+        data = index.data(QtCore.Qt.UserRole)
+        if isinstance(data, (tuple, list)) and len(data) == 3:
+            title, detail, color = data
+        else:
+            title, detail, color = index.data(QtCore.Qt.DisplayRole) or "", "", None
+        x = r.left() + 12
+        if color:
+            if sel:
+                p.setPen(QtGui.QPen(QtGui.QColor("#FFFFFF"), 1.2))
+            else:
+                p.setPen(QtCore.Qt.NoPen)
+            p.setBrush(QtGui.QColor(color))
+            p.drawEllipse(QtCore.QPointF(x + 5, r.center().y()), 5, 5)
+            x += 18
+        text_col = QtGui.QColor("#FFFFFF") if sel else QtGui.QColor(palette()["text"])
+        f = QtGui.QFont(option.font)
+        f.setPixelSize(13)
+        f.setWeight(QtGui.QFont.DemiBold)
+        p.setFont(f)
+        p.setPen(text_col)
+        tr = QtCore.QRectF(x, r.top(), r.width() - (x - r.left()) - 12, r.height())
+        p.drawText(tr, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignLeft, str(title))
+        if detail:
+            f2 = QtGui.QFont(f)
+            f2.setWeight(QtGui.QFont.Normal)
+            p.setFont(f2)
+            c2 = QtGui.QColor(text_col)
+            c2.setAlpha(200 if sel else 150)
+            p.setPen(c2)
+            p.drawText(tr, QtCore.Qt.AlignVCenter | QtCore.Qt.AlignRight, str(detail))
+        p.restore()
+
+
+def glass_list(widget: QtWidgets.QListWidget, radius=14, flat=False):
+    """Restyle a QListWidget as capsule rows inside a rounded panel (glass,
+    or plain with ``flat``); returns the panel to put in the layout instead
+    of the list."""
+    widget.setItemDelegate(GlassListDelegate(widget, flat=flat))
+    widget.setFrameShape(QtWidgets.QFrame.NoFrame)
+    widget.setMouseTracking(True)
+    widget.viewport().setAttribute(QtCore.Qt.WA_Hover, True)
+    widget.setSpacing(1)
+    widget.setStyleSheet(
+        "QListWidget{background:transparent;border:none;outline:0;}"
+        "QListWidget::item{background:transparent;border:none;}"
+        "QListWidget::item:selected{background:transparent;}"
+        "QListWidget::item:hover{background:transparent;}")
+    widget.viewport().setAutoFillBackground(False)
+    panel = GlassPanel(radius, flat=flat)
+    panel.layout().addWidget(widget)
+    return panel

@@ -1,4 +1,4 @@
-"""OMap-Mac V4: optical-mapping analysis for MiCAM ULTIMA .rsd recordings.
+"""OMap-Mac V5: optical-mapping analysis for MiCAM ULTIMA .rsd recordings.
 
 Analyses action-potential duration (APD) and calcium-transient parameters
 from SciMedia MiCAM ULTIMA / MiCAM05 optical-mapping data on macOS.
@@ -14,7 +14,7 @@ from .rsd_io import (
 from .preprocess import PreprocessOptions, Processed, preprocess
 from . import analysis
 
-__version__ = "3.0.0"
+__version__ = "5.0.0"
 
 __all__ = [
     "Recording", "DualRecording", "load_recording", "find_channel_pair",
