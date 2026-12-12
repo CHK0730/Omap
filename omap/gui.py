@@ -366,7 +366,7 @@ class Worker(QtCore.QThread):
 class MainWindow(QtWidgets.QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("OMap-Mac V4 — Optical Mapping Analyzer (.rsd)")
+        self.setWindowTitle("OMap-Mac V5 — 手動分析 (.rsd)")
         # never open wider or taller than the screen: a hardcoded 1500x940 ran
         # off the right edge on smaller / Retina-scaled displays
         self.setMinimumSize(820, 560)
@@ -1542,7 +1542,7 @@ class MainWindow(QtWidgets.QMainWindow):
     # saving one spreadsheet moved Open Recording away from the data folder
     # and the next recording had to be navigated to from scratch.
     SETTINGS_ORG = "OMap-Mac"
-    SETTINGS_APP = "OMap-Mac-V4"
+    SETTINGS_APP = "OMap-Mac-V5"
     _DIR_KEYS = {"recording": "dirs/recording", "export": "dirs/export"}
 
     def _settings(self):
@@ -1695,8 +1695,8 @@ class MainWindow(QtWidgets.QMainWindow):
         base = os.path.basename(self.rsh_path or "")
         self.lbl_file.setText(base or "—")
         self.setWindowTitle(
-            f"OMap-Mac V4 — {base}" if base
-            else "OMap-Mac V4 — Optical Mapping Analyzer (.rsd)")
+            f"OMap-Mac V5 — {base}" if base
+            else "OMap-Mac V5 — 手動分析 (.rsd)")
         self._pending_info = (
             f"{rec.width}×{rec.height} px · {rec.n_frames} frames · "
             f"{rec.frame_interval_ms:g} ms/frame · "
@@ -1778,6 +1778,112 @@ class MainWindow(QtWidgets.QMainWindow):
         self._raw_images.clear()
         self._redraw_raw()
         self._detect_beats()
+        self._apply_auto_link()
+
+    # ------------------------------------------- link with the automated mode
+    # V5: the automated results page can send one file here for fine-tuning
+    # (its ROI and its Vm / Ca measurement windows as sampling ranges); the
+    # ranges adjusted here go back to the automated page.
+    def open_for_auto(self, rsh_path, roi_mask, roi_shape, ranges, beat_ms,
+                      label, on_return):
+        self._auto_link = {"ranges": dict(ranges), "beat_ms": beat_ms,
+                           "label": label, "on_return": on_return,
+                           "pending": True}
+        self.roi_mask = None if roi_mask is None else roi_mask.copy()
+        self.roi_shape = roi_shape
+        if hasattr(self, "chk_o2014_rules"):
+            self.chk_o2014_rules.setChecked(True)
+        self._show_auto_banner()
+        if self.rsh_path == rsh_path and self.session is not None:
+            self._after_roi_changed(carried_over=False)
+            self._apply_auto_link()
+        else:
+            self.load(rsh_path)
+
+    def _apply_auto_link(self):
+        link = getattr(self, "_auto_link", None)
+        if not link or not link.get("pending") or not self.session:
+            return
+        link["pending"] = False
+        self.time_ranges = {r: tuple(v) for r, v in link["ranges"].items()
+                            if r in self.session.channels}
+        self._update_range_label()
+        self._draw_range_shading()
+        try:
+            self.cmb_window.setCurrentText("500 ms")
+            fi = next(iter(self.session.channels.values())).processed.frame_interval_ms
+            self.slider.setValue(int(round(link["beat_ms"] / fi)))
+        except Exception:
+            pass
+        self._draw_waveforms()
+        self._draw_range_shading()
+        self.raw_canvas.draw_idle()
+        self.statusBar().showMessage(
+            "從自動化分析開啟：調整 Vm / Ca 的取樣範圍（拖曳起點、終點或輸入毫秒數），"
+            "完成後按上方「套用並返回自動化」。", 15000)
+
+    def _show_auto_banner(self):
+        """A small tag in the navigation bar while a file from the automated
+        mode is being fine-tuned: what it is, and the two ways back."""
+        link = getattr(self, "_auto_link", None)
+        if not hasattr(self, "_auto_banner"):
+            tag = appearance.GlassPill(flat=True)
+            dot = QtWidgets.QLabel("●")
+            dot.setStyleSheet(f"color:{THEME['accent']};font-size:10px;"
+                              "background:transparent;")
+            self._auto_banner_lbl = QtWidgets.QLabel("")
+            self._auto_banner_lbl.setStyleSheet(
+                f"color:{THEME['text']};font-size:13px;font-weight:600;"
+                "background:transparent;")
+            b_back = appearance.GlassButton("返回", height=28, flat=True, font_px=13)
+            b_back.setToolTip("回到自動化分析，不套用")
+            b_back.clicked.connect(lambda: self._finish_auto_link(False))
+            b_ok = appearance.GlassButton("✓ 套用", tint=THEME["accent"], height=28,
+                                          flat=True, font_px=13)
+            b_ok.setToolTip("把 Vm / Ca 取樣範圍的起點與終點帶回自動化分析")
+            b_ok.clicked.connect(lambda: self._finish_auto_link(True))
+            lay = tag.layout()
+            lay.addWidget(dot)
+            lay.addWidget(self._auto_banner_lbl)
+            lay.addSpacing(4)
+            lay.addWidget(b_back)
+            lay.addWidget(b_ok)
+            self._nav.addWidget(tag, 0, 2, QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
+            self._auto_banner = tag
+        if link:
+            self._auto_banner_lbl.setText(f"自動化　{link['label']}")
+            self._auto_banner_lbl.setToolTip(
+                "從自動化分析開啟。按「✓ 套用」帶回：Vm / Ca 取樣範圍的起點與終點"
+                "（任何分頁皆可），以及在 Calcium / APD 分頁手動移動的 landmark"
+                "（peak、t0、CaD/APD 各點、基線）所改變的參數。")
+            self._auto_banner.show()
+        else:
+            self._auto_banner.hide()
+
+    def _finish_auto_link(self, apply):
+        link = getattr(self, "_auto_link", None)
+        self._auto_link = None
+        if hasattr(self, "_auto_banner"):
+            self._auto_banner.hide()
+        if link and link.get("on_return"):
+            link["on_return"](dict(self.time_ranges) if apply else None,
+                              self._hand_kinetics() if apply else None)
+
+    def _hand_kinetics(self):
+        """Landmarks moved by hand on the Calcium / APD tabs:
+        ``{role: {"params": CaParams/APParams, "touched": [mark names]}}``."""
+        out = {}
+        for role, res in (("Vm", getattr(self, "_ap_result", None)),
+                          ("Ca", getattr(self, "_ca_result", None))):
+            if not res or len(res) < 3 or res[2] is None:
+                continue
+            p = res[2]
+            touched = sorted((getattr(p, "manual", None) or {}).keys())
+            if getattr(p, "baseline_manual", False):
+                touched.append("baseline")
+            if touched:
+                out[role] = {"params": p, "touched": touched}
+        return out
 
     def _reprocess(self):
         if self.rsh_path:
@@ -3902,18 +4008,88 @@ def main():
     qss = load_stylesheet()
     if qss:
         app.setStyleSheet(qss)
-    try:
-        win = MainWindow()
-    except uiload.UiError as exc:
-        # a layout edited in Qt Designer is broken -- say so plainly rather
-        # than dying with a traceback in the terminal
-        QtWidgets.QMessageBox.critical(
-            None, "Layout problem",
-            f"{exc}\n\nThe layouts are in:\n{uiload.UI_DIR}")
-        sys.exit(1)
-    win.show()
+
+    # V5: a home screen chooses between the manual interface (V4's, as it
+    # was) and the automated analysis; both stay alive once opened, so going
+    # back home and returning keeps their state.
+    from . import auto_gui
+    windows = {}
+
+    def show_only(win):
+        for w in [home] + list(windows.values()):
+            if w is not win:
+                w.hide()
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    def go_home():
+        show_only(home)
+
+    class _BackHome(QtCore.QObject):
+        """Closing the manual or automated window returns to the home
+        screen instead of quitting (closing the home screen quits)."""
+
+        def eventFilter(self, obj, ev):                    # noqa: N802
+            if ev.type() == QtCore.QEvent.Close and home.isHidden():
+                QtCore.QTimer.singleShot(0, go_home)
+            return False
+
+    back_home = _BackHome(app)
+
+    def add_home_menu(win):
+        menu = win.menuBar().addMenu("OMap")
+        act = QtGui.QAction("回首頁", win)
+        act.setShortcut(QtGui.QKeySequence("Ctrl+Shift+H"))
+        act.triggered.connect(go_home)
+        menu.addAction(act)
+
+    def open_manual():
+        if "manual" not in windows:
+            try:
+                win = MainWindow()
+            except uiload.UiError as exc:
+                # a layout edited in Qt Designer is broken -- say so plainly
+                # rather than dying with a traceback in the terminal
+                QtWidgets.QMessageBox.critical(
+                    None, "Layout problem",
+                    f"{exc}\n\nThe layouts are in:\n{uiload.UI_DIR}")
+                return None
+            add_home_menu(win)
+            win.installEventFilter(back_home)
+            windows["manual"] = win
+        show_only(windows["manual"])
+        return windows["manual"]
+
+    def manual_for_auto(rsh_path, roi_mask, roi_shape, ranges, beat_ms,
+                        label, on_return):
+        win = open_manual()
+        if win is None:
+            return
+
+        def back(result, kinetics=None):
+            show_only(windows["auto"])
+            on_return(result, kinetics)
+
+        win.open_for_auto(rsh_path, roi_mask, roi_shape, ranges, beat_ms,
+                          label, back)
+
+    def open_auto():
+        if "auto" not in windows:
+            win = auto_gui.AutoWindow(go_home=go_home,
+                                      open_manual_for=manual_for_auto)
+            win.installEventFilter(back_home)
+            windows["auto"] = win
+        show_only(windows["auto"])
+        return windows["auto"]
+
+    home = auto_gui.HomeWindow(open_manual, open_auto)
     if len(sys.argv) > 1 and sys.argv[1].lower().endswith(".rsh"):
-        win.load(sys.argv[1])
+        win = open_manual()
+        if win is not None:
+            win.load(sys.argv[1])
+    else:
+        home.show()
     sys.exit(app.exec())
 
 

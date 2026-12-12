@@ -1,13 +1,13 @@
 #!/bin/bash
-# OMap V4.app launcher: starts the program with the project's own Python
+# OMap V5.app launcher: starts the program with the project's own Python
 # environment (.venv), exactly as run_gui.command does, but without a
 # Terminal window.
 
-LOG="$HOME/Library/Logs/OMap-V4.log"
+LOG="$HOME/Library/Logs/OMap-V5.log"
 mkdir -p "$(dirname "$LOG")"
 
 alert() {
-    /usr/bin/osascript -e "display dialog \"$1\" with title \"OMap V4\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
+    /usr/bin/osascript -e "display dialog \"$1\" with title \"OMap V5\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1
 }
 
 # The project folder: the one holding this app, so the app works wherever
@@ -16,7 +16,7 @@ alert() {
 # Applications or the Dock) still opens that project.
 APP="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="$(dirname "$APP")"
-CONF="$HOME/Library/Application Support/OMap-V4/project_dir"
+CONF="$HOME/Library/Application Support/OMap-V5/project_dir"
 remember() { mkdir -p "$(dirname "$CONF")" && printf '%s\n' "$1" > "$CONF"; }
 
 if [ -d "$DIR/omap" ]; then
@@ -36,9 +36,9 @@ fi
 if [ -z "$DIR" ]; then
     case "$APP" in
         */AppTranslocation/*)
-            WHY="macOS is running OMap V4 from a temporary copy, so it cannot see the folder it was downloaded in." ;;
+            WHY="macOS is running OMap V5 from a temporary copy, so it cannot see the folder it was downloaded in." ;;
         *)
-            WHY="OMap V4 is not inside the OMap folder." ;;
+            WHY="OMap V5 is not inside the OMap folder." ;;
     esac
     PICK="$(/usr/bin/osascript -e "POSIX path of (choose folder with prompt \"$WHY Choose the OMap folder (the one that contains the omap folder and run_gui.command). This is asked only once.\")" 2>/dev/null)"
     PICK="${PICK%/}"
@@ -46,7 +46,7 @@ if [ -z "$DIR" ]; then
         DIR="$PICK"
         remember "$DIR"
     elif [ -n "$PICK" ]; then
-        alert "That folder does not contain the omap program folder. Open OMap V4 again and choose the folder you downloaded (it contains omap, run_gui.command and OMap V4.app)."
+        alert "That folder does not contain the omap program folder. Open OMap V5 again and choose the folder you downloaded (it contains omap, run_gui.command and OMap V5.app)."
         exit 1
     else
         exit 0          # the user cancelled
@@ -68,6 +68,6 @@ echo "=== $(date) ===" >> "$LOG"
 "$PY" -m omap "$@" >> "$LOG" 2>&1
 STATUS=$?
 if [ $STATUS -ne 0 ]; then
-    alert "OMap V4 stopped with an error (code $STATUS). Details are in ~/Library/Logs/OMap-V4.log"
+    alert "OMap V5 stopped with an error (code $STATUS). Details are in ~/Library/Logs/OMap-V5.log"
 fi
 exit $STATUS

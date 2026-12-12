@@ -7,7 +7,7 @@ __pycache__/
 .DS_Store
 ._*
 # built app bundle and local backups
-# the app bundle (OMap V4.app) is part of the repository
+# the app bundle (OMap V5.app) is part of the repository
 _backup*/
 # recordings, results and lab data stay out of the repository
 *.rsd

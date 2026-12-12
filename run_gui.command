@@ -6,7 +6,7 @@
 cd "$(dirname "$0")" || exit 1
 
 echo "=============================================="
-echo "  OMap-Mac V4  —  Optical Mapping Analyzer (.rsd)"
+echo "  OMap-Mac V5  —  Optical Mapping Analyzer (.rsd)"
 echo "=============================================="
 
 # Locate a Python 3 interpreter
