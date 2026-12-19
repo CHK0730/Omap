@@ -1483,7 +1483,11 @@ def reset_auto_beat(fr: FileResult, roi: str, settings=None):
 # --------------------------------------------------------------------------- #
 ALL_SHEET = "ALL"
 QC_SHEET = "QC"
+MICE_SHEET = "Mice"          # the log's mouse information, one row per mouse
+COLUMNS_SHEET = "Columns"    # what each column of a mouse sheet holds
 FIXED_COLS = ["Group", "ID", "Condition"]
+COLUMN_COLS = ["ID", "Column", "ROI", "Title", "PCL", "Param", "Suffix",
+               "Phase", "File", "Pixels"]
 QC_COLS = ["ID", "Phase", "File", "Title", "Protocol", "PCL (ms)", "ROI",
            "Status", "Paced CL (ms)", "Beat (ms)", "Vm window (ms)",
            "Ca window (ms)", "ROI pixels", "Message", "Analysed"]
@@ -1510,7 +1514,7 @@ def mouse_columns(log: ExperimentLog, results: dict, roi_names, params,
     """
     entries = [e for e in (entries or log.entries)
                if e.selected and e.file_no in results]
-    cols = []
+    cols = []            # (header, values, phase, (roi, entry, param))
     vm_keys = [k for k in params if PARAM_BY_KEY[k].role == "Vm"]
     ca_keys = [k for k in params if PARAM_BY_KEY[k].role == "Ca"]
     by_phase = {}
@@ -1523,7 +1527,7 @@ def mouse_columns(log: ExperimentLog, results: dict, roi_names, params,
         items = [e for _, e in sorted(by_phase[ph_idx],
                                       key=lambda t: _entry_order(t[1], t[0]))]
         if not first:
-            cols.append((None, [], ph))
+            cols.append((None, [], ph, None))
         first = False
         for keys in (vm_keys, ca_keys):
             for roi in roi_names:
@@ -1537,7 +1541,7 @@ def mouse_columns(log: ExperimentLog, results: dict, roi_names, params,
                             vals = [_round(v, dig) for v in rr.values[k]]
                         else:
                             vals = []
-                        cols.append((head, vals, ph))
+                        cols.append((head, vals, ph, (roi, e, k)))
     return cols
 
 
@@ -1648,7 +1652,7 @@ def write_summary(path: str, log: ExperimentLog, results: dict, roi_names,
         return col_of[name]
 
     means = {}
-    for head, vals, ph in cols:
+    for head, vals, ph, _src in cols:
         if head is None:
             if ph.header:
                 need(ph.header)
@@ -1702,8 +1706,8 @@ def write_summary(path: str, log: ExperimentLog, results: dict, roi_names,
         pos = (max(mouse_pos) + 1) if mouse_pos else \
             wb.sheetnames.index(ALL_SHEET) + 1
     ws = wb.create_sheet(title, pos)
-    n_rows = max([len(v) for _, v, _ in cols] + [0])
-    for c, (head, vals, ph) in enumerate(cols, start=1):
+    n_rows = max([len(v) for _, v, _, _ in cols] + [0])
+    for c, (head, vals, ph, _src) in enumerate(cols, start=1):
         letter = get_column_letter(c)
         if head is None:
             ws.column_dimensions[letter].width = 3
@@ -1719,6 +1723,60 @@ def write_summary(path: str, log: ExperimentLog, results: dict, roi_names,
             cell.fill = sep_fill
         ws.column_dimensions[letter].width = max(9, len(head) + 2)
     ws.freeze_panes = "A2"
+
+    # ---- Mice: the log's mouse information, for the statistics template --
+    info = {"ID": log.mouse_id, "Group": group or "", "Condition": condition or ""}
+    for k, v in (log.mouse_info or {}).items():
+        k = str(k).strip()
+        if k and k not in info:
+            info[k] = v
+    if MICE_SHEET in wb.sheetnames:
+        wm = wb[MICE_SHEET]
+        head = [c.value for c in wm[1] if c.value not in (None, "")]
+        keep = [[c.value for c in row] for row in wm.iter_rows(min_row=2)
+                if row and str(row[0].value or "").strip() != log.mouse_id
+                and any(c.value not in (None, "") for c in row)]
+        wb.remove(wm)
+    else:
+        head, keep = [], []
+    for k in info:
+        if k not in head:
+            head.append(k)
+    wm = wb.create_sheet(MICE_SHEET)
+    for c, h in enumerate(head, start=1):
+        wm.cell(row=1, column=c, value=h).font = bold
+    for r, row in enumerate(keep, start=2):
+        for c, v in enumerate(row, start=1):
+            wm.cell(row=r, column=c, value=v)
+    for c, h in enumerate(head, start=1):
+        if h in info:
+            wm.cell(row=len(keep) + 2, column=c, value=info[h])
+    wm.freeze_panes = "A2"
+
+    # ---- Columns: what each column of this mouse's sheet holds -----------
+    crows = []
+    for head_name, vals, ph, src in cols:
+        if head_name is None or src is None:
+            continue
+        roi, e, k = src
+        crows.append([log.mouse_id, head_name, roi, e.title,
+                      e.pcl if e.pcl else None, k, ph.suffix, ph.label,
+                      e.file_no, len(vals)])
+    if COLUMNS_SHEET in wb.sheetnames:
+        wc = wb[COLUMNS_SHEET]
+        keep = [[c.value for c in row] for row in wc.iter_rows(min_row=2)
+                if row and str(row[0].value or "").strip() != log.mouse_id
+                and any(c.value not in (None, "") for c in row)]
+        wb.remove(wc)
+    else:
+        keep = []
+    wc = wb.create_sheet(COLUMNS_SHEET)
+    for c, h in enumerate(COLUMN_COLS, start=1):
+        wc.cell(row=1, column=c, value=h).font = bold
+    for r, row in enumerate(keep + crows, start=2):
+        for c, v in enumerate(row, start=1):
+            wc.cell(row=r, column=c, value=v)
+    wc.freeze_panes = "A2"
 
     # ---- QC ------------------------------------------------------------
     if QC_SHEET in wb.sheetnames:
@@ -1743,8 +1801,10 @@ def write_summary(path: str, log: ExperimentLog, results: dict, roi_names,
     # keep the order: ALL first, QC last
     if wb.sheetnames[0] != ALL_SHEET:
         wb.move_sheet(ALL_SHEET, offset=-wb.sheetnames.index(ALL_SHEET))
-    wb.move_sheet(QC_SHEET, offset=len(wb.sheetnames) - 1
-                  - wb.sheetnames.index(QC_SHEET))
+    for name in (MICE_SHEET, COLUMNS_SHEET, QC_SHEET):
+        if name in wb.sheetnames:
+            wb.move_sheet(name, offset=len(wb.sheetnames) - 1
+                          - wb.sheetnames.index(name))
     for wsx in wb.worksheets:
         wsx.sheet_view.tabSelected = False
     wb.active = 0
@@ -1752,5 +1812,6 @@ def write_summary(path: str, log: ExperimentLog, results: dict, roi_names,
     wb.save(path)
     n_ok = sum(1 for r in rows_qc
                if str(r[7]).split(" ·")[0] in ("OK", "manual", "no PCL"))
-    return {"path": path, "sheet": title, "columns": sum(1 for c in cols if c[0]),
+    return {"path": path, "sheet": title,
+            "columns": sum(1 for c in cols if c[0]),
             "pixels": n_rows, "qc_ok": n_ok, "qc_total": len(rows_qc)}

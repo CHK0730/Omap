@@ -299,6 +299,75 @@ def run(log_path, hfd_path=None):
         ws = openpyxl.load_workbook(dst)["ALL"]
         ids2 = [ws.cell(row=r, column=2).value for r in range(2, ws.max_row + 1)]
         assert ids2.count("20200808-3") == 1
+    # a second mouse into the same workbook, then the statistics template
+    log2 = au.read_experiment_log(lp)
+    log2.mouse_id = "20200809-2"
+    log2.mouse_info = dict(log2.mouse_info or {}, Mice="hfd-1", Gender="F")
+    for e in log2.entries:
+        e.selected = e.file_no in ("001", "002", "004", "017")
+    results2 = {k: v for k, v in win.results.items() if k != "012"}
+    au.write_summary(out, log2, results2, ["R", "L"], win._selected_params(),
+                     group="hfd-1")
+    from omap import template_export as te
+    summary = te.read_summary(out)
+    assert {m.mouse_id for m in summary.mice} == {"20200808-3", "20200809-2"}
+    assert summary.rois == ["R", "L"], summary.rois
+    assert set(summary.phases) == {"", "a"}
+    dlg = auto_gui.TemplateDialog(summary, win, out_path=os.path.join(tmp, "t.xlsx"))
+    app.processEvents()
+    mp = dlg.mapping()
+    assert mp.diet == {"20200808-3": "CTL", "20200809-2": "HFD"}, mp.diet
+    assert mp.region == {"R": "RA", "L": "LA"}
+    assert mp.treatment == {"": "Baseline", "a": "Apamin"}, mp.treatment
+    assert mp.sex["20200809-2"] == "F" and mp.date["20200808-3"] == "2020-08-08"
+    tpl = "/mnt/user-data/uploads/bcdbf392-OMAP_input_template.xlsx"
+    tpl_out = os.path.join(tmp, "template_out.xlsx")
+    rep = te.export(out, tpl_out, mp, template_path=tpl if os.path.exists(tpl)
+                    else None, summary=summary)
+    print("template export:", rep["sheets"], "added", rep["added_columns"])
+    import zipfile
+    if rep["template"]:
+        with zipfile.ZipFile(tpl_out) as z:          # drop-downs survive
+            assert b"x14:dataValidation" in z.read("xl/worksheets/sheet3.xml")
+    wb = openpyxl.load_workbook(tpl_out, data_only=True)
+    assert "說明" in wb.sheetnames and "qPCR" in wb.sheetnames
+    ws = wb["Data"]
+    head = [c.value for c in ws[2]]
+    rows = [{h: v for h, v in zip(head, r) if v is not None}
+            for r in ws.iter_rows(min_row=3, values_only=True) if r[0] is not None]
+    assert len(rows) == 4, len(rows)                  # 2 mice x 2 regions
+    assert {r["Region"] for r in rows} == {"RA", "LA"}
+    assert {r["Diet"] for r in rows} == {"CTL", "HFD"}
+    r0 = next(r for r in rows if r["Animal_ID"] == "20200808-3"
+              and r["Region"] == "RA")
+    all_ws = openpyxl.load_workbook(out)["ALL"]
+    ah = [c.value for c in all_ws[1]]
+    arow = next(r for r in all_ws.iter_rows(min_row=2, values_only=True)
+                if r[1] == "20200808-3")
+    assert abs(r0["APD80_Baseline_150"]
+               - arow[ah.index("R150APD")]) < 0.01     # same ROI mean
+    assert abs(r0["CaTD80_Apamin_150"] - arow[ah.index("R150Caia")]) < 0.01
+    het = wb["APD_Heterogeneity"]
+    hh = [c.value for c in het[2]]
+    hrows = [{h: v for h, v in zip(hh, r) if v is not None}
+             for r in het.iter_rows(min_row=3, values_only=True) if r[0]]
+    assert len(hrows) == 4
+    msheet = openpyxl.load_workbook(out)["20200808-3"]
+    mh = [c.value for c in msheet[1]]
+    ci = mh.index("R150APD") + 1
+    px = [c[0].value for c in msheet.iter_rows(min_row=2, min_col=ci, max_col=ci)]
+    px = [v for v in px if isinstance(v, (int, float))]
+    h0 = next(r for r in hrows if r["Animal_ID"] == "20200808-3"
+              and r["Region"] == "RA")
+    assert h0["APD80MaxMin_Baseline_150"] == round(max(px) - min(px), 2), (
+        h0["APD80MaxMin_Baseline_150"], max(px) - min(px))
+    print("heterogeneity:", {k: v for k, v in list(h0.items())[:6]})
+    # appending a second export does not overwrite the first
+    rep2 = te.export(out, tpl_out, mp, template_path=tpl_out, summary=summary)
+    ws = openpyxl.load_workbook(tpl_out)["Data"]
+    n = sum(1 for r in ws.iter_rows(min_row=3, values_only=True) if r[0])
+    assert n == 8, n
+    print("append ->", n, "rows,", rep2["sheets"]["Data"])
     win.close()
     home.close()
     return out
