@@ -21,6 +21,7 @@ Automated analysis, one mouse at a time, in four steps:
 from __future__ import annotations
 
 import os
+import re
 import traceback
 
 import numpy as np
@@ -33,6 +34,7 @@ from matplotlib.widgets import EllipseSelector, LassoSelector
 
 from . import automation as au
 from . import appearance
+from . import template_export as te
 from .traceutils import ellipse_mask, polygon_mask, image_alignment
 
 def _add_cjk_fonts():
@@ -70,6 +72,19 @@ def _primary(btn: QtWidgets.QPushButton):
     btn.setDefault(True)
     btn.setAutoDefault(False)
     return btn
+
+
+def _fit_rows(table: QtWidgets.QTableWidget, cap=6):
+    """Make a small table tall enough to show its rows (up to ``cap``)."""
+    n = max(1, min(table.rowCount(), cap))
+    table.setMinimumHeight(0)
+    h = table.horizontalHeader().height() + 2 * table.frameWidth() + 6
+    for r in range(n):
+        h += table.rowHeight(r) or 24
+    if table.rowCount() <= cap:
+        table.setFixedHeight(h + 4)
+    else:
+        table.setMinimumHeight(h)
 
 
 def _hint(text: str) -> QtWidgets.QLabel:
@@ -245,6 +260,232 @@ class _Batch(QtCore.QThread):
             self.file_done.emit(fno, fr)
         self.progress.emit(100, "done")
         self.finished_all.emit(problems)
+
+
+class TemplateDialog(QtWidgets.QDialog):
+    """Export the summary workbook into the statistics input template.
+
+    Everything the template needs but the analysis cannot know -- which
+    animal is CTL or HFD, which region a ROI is, what each phase is called
+    -- is shown here, filled in with a guess, and can be corrected."""
+
+    def __init__(self, summary: te.Summary, parent=None, template_path="",
+                 out_path=""):
+        super().__init__(parent)
+        self.setWindowTitle("匯出統計分析範本")
+        self.setMinimumSize(880, 560)
+        self.summary = summary
+        self.mp = te.default_mapping(summary)
+        outer = QtWidgets.QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.NoFrame)
+        page = QtWidgets.QWidget()
+        scroll.setWidget(page)
+        outer.addWidget(scroll, stretch=1)
+        lay = QtWidgets.QVBoxLayout(page)
+        lay.setSpacing(10)
+
+        top = QtWidgets.QGridLayout()
+        self.ed_tpl = QtWidgets.QLineEdit(template_path)
+        self.ed_tpl.setPlaceholderText(
+            "範本檔 OMAP_input_template.xlsx（留空則自行建立相同格式的檔案）")
+        b1 = QtWidgets.QPushButton("選擇…")
+        b1.clicked.connect(self._choose_tpl)
+        self.ed_out = QtWidgets.QLineEdit(out_path)
+        b2 = QtWidgets.QPushButton("選擇…")
+        b2.clicked.connect(self._choose_out)
+        self.chk_append = QtWidgets.QCheckBox("接在範本既有資料的後面（不覆蓋）")
+        self.chk_append.setChecked(True)
+        self.chk_het = QtWidgets.QCheckBox(
+            "一併填寫 APD_Heterogeneity（由 ROI 各像素的 APD80 計算 Max−Min、SD、COV）")
+        self.chk_het.setChecked(True)
+        self.chk_het.setToolTip("Max−Min 只取 ROI 內最大與最小的那一個像素，"
+                                "對雜訊像素較敏感；SD 與 COV 用全部像素。")
+        top.addWidget(QtWidgets.QLabel("範本"), 0, 0)
+        top.addWidget(self.ed_tpl, 0, 1)
+        top.addWidget(b1, 0, 2)
+        top.addWidget(QtWidgets.QLabel("輸出"), 1, 0)
+        top.addWidget(self.ed_out, 1, 1)
+        top.addWidget(b2, 1, 2)
+        top.addWidget(self.chk_append, 2, 1)
+        top.addWidget(self.chk_het, 3, 1)
+        top.setColumnStretch(1, 1)
+        lay.addLayout(top)
+
+        mbox = QtWidgets.QGroupBox("小鼠（一列 = 一隻；取消勾選即不匯出）")
+        mv = QtWidgets.QVBoxLayout(mbox)
+        self.MCOLS = ["匯出", "整理檔 ID", "Animal_ID", "Diet", "Date", "Sex",
+                      "Age_wk", "Group"]
+        self.tbl_mice = QtWidgets.QTableWidget(len(summary.mice), len(self.MCOLS))
+        self.tbl_mice.setHorizontalHeaderLabels(self.MCOLS)
+        self.tbl_mice.verticalHeader().setVisible(False)
+        for r, m in enumerate(summary.mice):
+            chk = QtWidgets.QTableWidgetItem()
+            chk.setFlags(QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsEnabled)
+            chk.setCheckState(QtCore.Qt.Checked)
+            self.tbl_mice.setItem(r, 0, chk)
+            it = QtWidgets.QTableWidgetItem(m.mouse_id)
+            it.setFlags(it.flags() & ~QtCore.Qt.ItemIsEditable)
+            self.tbl_mice.setItem(r, 1, it)
+            self.tbl_mice.setItem(r, 2, QtWidgets.QTableWidgetItem(
+                self.mp.animal_id.get(m.mouse_id, m.mouse_id)))
+            cb = QtWidgets.QComboBox()
+            cb.addItems([""] + te.DIETS)
+            cb.setCurrentText(self.mp.diet.get(m.mouse_id, ""))
+            self.tbl_mice.setCellWidget(r, 3, cb)
+            self.tbl_mice.setItem(r, 4, QtWidgets.QTableWidgetItem(
+                self.mp.date.get(m.mouse_id, "")))
+            cs = QtWidgets.QComboBox()
+            cs.addItems([""] + te.SEXES)
+            cs.setCurrentText(self.mp.sex.get(m.mouse_id, ""))
+            self.tbl_mice.setCellWidget(r, 5, cs)
+            self.tbl_mice.setItem(r, 6, QtWidgets.QTableWidgetItem(
+                self.mp.age.get(m.mouse_id, "")))
+            g = QtWidgets.QTableWidgetItem(m.group)
+            g.setFlags(g.flags() & ~QtCore.Qt.ItemIsEditable)
+            self.tbl_mice.setItem(r, 7, g)
+        self.tbl_mice.resizeColumnsToContents()
+        _fit_rows(self.tbl_mice, 6)
+        mv.addWidget(self.tbl_mice)
+        lay.addWidget(mbox)
+
+        row = QtWidgets.QWidget()
+        rl = QtWidgets.QHBoxLayout(row)
+        rl.setContentsMargins(0, 0, 0, 0)
+        rbox = QtWidgets.QGroupBox("ROI → Region")
+        rv = QtWidgets.QVBoxLayout(rbox)
+        self.tbl_roi = QtWidgets.QTableWidget(len(summary.rois), 3)
+        self.tbl_roi.setHorizontalHeaderLabels(["匯出", "ROI", "Region"])
+        self.tbl_roi.verticalHeader().setVisible(False)
+        for r, roi in enumerate(summary.rois):
+            chk = QtWidgets.QTableWidgetItem()
+            chk.setFlags(QtCore.Qt.ItemIsUserCheckable | QtCore.Qt.ItemIsEnabled)
+            chk.setCheckState(QtCore.Qt.Checked)
+            self.tbl_roi.setItem(r, 0, chk)
+            it = QtWidgets.QTableWidgetItem(roi)
+            it.setFlags(it.flags() & ~QtCore.Qt.ItemIsEditable)
+            self.tbl_roi.setItem(r, 1, it)
+            cb = QtWidgets.QComboBox()
+            cb.setEditable(True)
+            cb.addItems(te.REGIONS)
+            cb.setCurrentText(self.mp.region.get(roi, ""))
+            self.tbl_roi.setCellWidget(r, 2, cb)
+        self.tbl_roi.resizeColumnsToContents()
+        _fit_rows(self.tbl_roi)
+        rv.addWidget(self.tbl_roi)
+        rv.addStretch(1)
+        rl.addWidget(rbox)
+
+        pbox = QtWidgets.QGroupBox("實驗階段 → 處理名稱（欄名 <指標>_<處理>_<PCL>）")
+        pv = QtWidgets.QVBoxLayout(pbox)
+        self.tbl_phase = QtWidgets.QTableWidget(len(summary.phases), 2)
+        self.tbl_phase.setHorizontalHeaderLabels(["階段", "處理名稱"])
+        self.tbl_phase.verticalHeader().setVisible(False)
+        self._sufs = sorted(summary.phases, key=lambda x: (x != "", x))
+        for r, suf in enumerate(self._sufs):
+            lab = summary.phases.get(suf) or ("Baseline" if not suf else suf)
+            it = QtWidgets.QTableWidgetItem(f"{lab}（欄名字尾 {suf or '—'}）")
+            it.setFlags(it.flags() & ~QtCore.Qt.ItemIsEditable)
+            self.tbl_phase.setItem(r, 0, it)
+            self.tbl_phase.setItem(r, 1, QtWidgets.QTableWidgetItem(
+                self.mp.treatment.get(suf, te.treatment_name(suf, lab))))
+        self.tbl_phase.resizeColumnsToContents()
+        self.tbl_phase.horizontalHeader().setStretchLastSection(True)
+        _fit_rows(self.tbl_phase)
+        pv.addWidget(self.tbl_phase)
+        cbox = QtWidgets.QGroupBox("PCL")
+        cv = QtWidgets.QHBoxLayout(cbox)
+        self.pcl_checks = {}
+        for p in summary.pcls:
+            cb = QtWidgets.QCheckBox(au.fmt_num(p))
+            cb.setChecked(p in self.mp.pcls)
+            self.pcl_checks[p] = cb
+            cv.addWidget(cb)
+        cv.addStretch(1)
+        pv.addWidget(cbox)
+        rl.addWidget(pbox)
+        lay.addWidget(row)
+        lay.addStretch(1)
+
+        note = _hint(
+            "只會填寫 Data 與 APD_Heterogeneity：APD80／CaTD80 取自整理檔的 ROI 平均值。"
+            "AF、Alternans_CV、AA_Induction、PatchClamp_IV、qPCR 這些分頁不屬於光學"
+            "映射的自動分析，請自行填寫。")
+        lay.addWidget(note)
+        bb = QtWidgets.QDialogButtonBox()
+        self.btn_ok = bb.addButton("匯出", QtWidgets.QDialogButtonBox.AcceptRole)
+        _primary(self.btn_ok)
+        bb.addButton("取消", QtWidgets.QDialogButtonBox.RejectRole)
+        bb.accepted.connect(self._accept)
+        bb.rejected.connect(self.reject)
+        bar = QtWidgets.QWidget()
+        bl = QtWidgets.QHBoxLayout(bar)
+        bl.setContentsMargins(12, 6, 12, 10)
+        bl.addWidget(bb)
+        outer.addWidget(bar)
+
+    def _choose_tpl(self):
+        path, _ = QtWidgets.QFileDialog.getOpenFileName(
+            self, "選擇範本檔", os.path.dirname(self.ed_tpl.text()),
+            "Excel (*.xlsx *.xlsm)")
+        if path:
+            self.ed_tpl.setText(path)
+
+    def _choose_out(self):
+        path, _ = QtWidgets.QFileDialog.getSaveFileName(
+            self, "輸出檔", self.ed_out.text(), "Excel (*.xlsx)",
+            options=QtWidgets.QFileDialog.DontConfirmOverwrite)
+        if path:
+            self.ed_out.setText(path if path.lower().endswith(".xlsx")
+                                else path + ".xlsx")
+
+    def mapping(self) -> te.Mapping:
+        mp = self.mp
+        mp.mice, mp.rois = [], []
+        for r, m in enumerate(self.summary.mice):
+            if self.tbl_mice.item(r, 0).checkState() != QtCore.Qt.Checked:
+                continue
+            mp.mice.append(m.mouse_id)
+            mp.animal_id[m.mouse_id] = (self.tbl_mice.item(r, 2).text().strip()
+                                        or m.mouse_id)
+            mp.diet[m.mouse_id] = self.tbl_mice.cellWidget(r, 3).currentText()
+            mp.date[m.mouse_id] = self.tbl_mice.item(r, 4).text().strip()
+            mp.sex[m.mouse_id] = self.tbl_mice.cellWidget(r, 5).currentText()
+            mp.age[m.mouse_id] = self.tbl_mice.item(r, 6).text().strip()
+        for r, roi in enumerate(self.summary.rois):
+            if self.tbl_roi.item(r, 0).checkState() == QtCore.Qt.Checked:
+                mp.rois.append(roi)
+                mp.region[roi] = self.tbl_roi.cellWidget(r, 2).currentText().strip()
+        for r, suf in enumerate(self._sufs):
+            mp.treatment[suf] = self.tbl_phase.item(r, 1).text().strip() \
+                or te.treatment_name(suf, self.summary.phases.get(suf, ""))
+        mp.pcls = [p for p, cb in self.pcl_checks.items() if cb.isChecked()]
+        mp.heterogeneity = self.chk_het.isChecked()
+        mp.append = self.chk_append.isChecked()
+        return mp
+
+    def _accept(self):
+        mp = self.mapping()
+        bad = [t for t in set(mp.treatment.values())
+               if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*", t)]
+        msg = ""
+        if not mp.mice or not mp.rois or not mp.pcls:
+            msg = "請至少選擇一隻小鼠、一個 ROI 與一個 PCL。"
+        elif bad:
+            msg = ("處理名稱只能用英文字母與數字，且必須以字母開頭（不可有底線或"
+                   "空格）：" + "、".join(bad))
+        elif not self.ed_out.text().strip():
+            msg = "請選擇輸出檔。"
+        elif len({mp.region.get(r) for r in mp.rois}) < len(mp.rois):
+            msg = "每個 ROI 的 Region 必須不同（同一隻小鼠的同一個 Region 只能有一列）。"
+        elif any(not mp.region.get(r) for r in mp.rois):
+            msg = "請為每個 ROI 指定 Region。"
+        if msg:
+            QtWidgets.QMessageBox.warning(self, "請先修正", msg)
+            return
+        self.accept()
 
 
 # --------------------------------------------------------------------------- #
@@ -1701,6 +1942,11 @@ class AutoWindow(QtWidgets.QMainWindow):
         self.btn_open_sum.clicked.connect(self._open_summary)
         self.btn_nextmouse = QtWidgets.QPushButton("分析下一隻小鼠 ›")
         self.btn_nextmouse.clicked.connect(self._next_mouse)
+        self.btn_template = QtWidgets.QPushButton("匯出統計範本…")
+        self.btn_template.setToolTip(
+            "把整理檔中所有小鼠的 APD80 / CaTD80 轉成統計分析範本"
+            "（OMAP_input_template.xlsx）的 Data 與 APD_Heterogeneity 分頁。")
+        self.btn_template.clicked.connect(self._export_template)
         g.setVerticalSpacing(4)
         g.addWidget(QtWidgets.QLabel("檔案"), 0, 0)
         g.addWidget(self.ed_summary, 0, 1, 1, 3)
@@ -1711,6 +1957,7 @@ class AutoWindow(QtWidgets.QMainWindow):
         g.addWidget(self.ed_cond, 1, 3, 1, 2)
         hb = QtWidgets.QHBoxLayout()
         hb.addWidget(self.btn_open_sum)
+        hb.addWidget(self.btn_template)
         hb.addWidget(self.btn_write)
         hb.addWidget(self.btn_nextmouse)
         g.addLayout(hb, 2, 0, 1, 5)
@@ -2398,6 +2645,56 @@ class AutoWindow(QtWidgets.QMainWindow):
                 f"分頁 QC：{info['qc_ok']} / {info['qc_total']} 個 (檔案 × ROI) 有數值")
 
         self._run(job, done, "寫入整理檔")
+
+    def _export_template(self):
+        """Summary workbook -> the lab's statistics input template."""
+        path = self.ed_summary.text().strip()
+        if not path or not os.path.exists(path):
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(
+                self, "選擇整理檔", os.path.dirname(path) if path else "",
+                "Excel (*.xlsx)")
+            if not path:
+                return
+        try:
+            summary = te.read_summary(path)
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, "無法讀取整理檔", str(exc))
+            return
+        if not summary.mice:
+            QtWidgets.QMessageBox.information(
+                self, "整理檔沒有資料",
+                "這個整理檔裡找不到任何小鼠分頁。請先分析並寫入整理檔。")
+            return
+        s = _settings()
+        tpl = s.value("auto/template", "", type=str)
+        out = os.path.splitext(path)[0] + "_template.xlsx"
+        dlg = TemplateDialog(summary, self, template_path=tpl, out_path=out)
+        if dlg.exec() != QtWidgets.QDialog.Accepted:
+            return
+        mp = dlg.mapping()
+        tpl, out = dlg.ed_tpl.text().strip(), dlg.ed_out.text().strip()
+        s.setValue("auto/template", tpl)
+
+        def job(report):
+            report(0.3, "writing")
+            return te.export(path, out, mp, template_path=tpl, summary=summary)
+
+        def done(rep):
+            extra = ""
+            if rep.get("added_columns"):
+                extra = ("\n範本原本沒有、已新增的欄位："
+                         + "、".join(rep["added_columns"][:12])
+                         + ("…" if len(rep["added_columns"]) > 12 else ""))
+            if not rep.get("template"):
+                extra += "\n（沒有指定範本檔，已自行建立相同格式的檔案）"
+            sheets = "；".join(f"{k}：{v.get('rows', 0)} 列（第 {v.get('first_row')} 列起）"
+                               for k, v in rep["sheets"].items() if "rows" in v)
+            QtWidgets.QMessageBox.information(
+                self, "已匯出統計範本",
+                f"{os.path.basename(out)}\n\n{rep['mice']} 隻小鼠 · {sheets}{extra}")
+            QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(out))
+
+        self._run(job, done, "匯出統計範本")
 
     def _open_summary(self):
         path = self.ed_summary.text().strip()
