@@ -1336,14 +1336,31 @@ class AutoWindow(QtWidgets.QMainWindow):
             QtWidgets.QMessageBox.information(self, "沒有檔案",
                                               "請至少勾選一個找得到錄製檔的檔案。")
             return False
+        # the ROI is drawn on the shortest PCL of this mouse: that is where
+        # the transients are smallest and the tissue least likely to follow
+        # the pacing, so a ROI that has a clean signal there has one in
+        # every slower file too (the same ROI is used for all of them)
+        paced = [e for e in sel if e.pcl]
+        # a file whose note says the atrium could not follow the pacing is a
+        # poor reference even when it has the shortest PCL
+        cands = [e for e in paced if "A not 1:1" not in e.flags] or paced
+        ref = min(cands, key=lambda e: (e.pcl, e.file_no)) if cands else sel[0]
         self.cmb_ref.blockSignals(True)
         cur = self.ref_file
         self.cmb_ref.clear()
         for e in sel:
-            self.cmb_ref.addItem(f"{e.file_no}  ·  {e.action}  ·  PCL "
-                                 f"{au.fmt_num(e.pcl) if e.pcl else '—'}", e.file_no)
-        idx = max(0, self.cmb_ref.findData(cur)) if cur else 0
+            self.cmb_ref.addItem(
+                f"{e.file_no}  ·  {e.action}  ·  PCL "
+                f"{au.fmt_num(e.pcl) if e.pcl else '—'}"
+                + ("　（最小 PCL）" if e is ref else ""), e.file_no)
+        idx = self.cmb_ref.findData(cur) if cur else -1
+        if idx < 0:
+            idx = max(0, self.cmb_ref.findData(ref.file_no))
         self.cmb_ref.setCurrentIndex(idx)
+        self.cmb_ref.setToolTip(
+            "圈選 ROI 用的檔案，預設是這隻小鼠 PCL 最小的檔案："
+            "該檔的波形最小、組織最不容易跟上 pacing，在這裡訊號清楚的 ROI，"
+            "在 PCL 較長的檔案也會清楚（所有檔案共用同一組 ROI）。可自行改選。")
         self.cmb_ref.blockSignals(False)
         if self.ref_session is None or self.ref_file != self.cmb_ref.currentData():
             QtCore.QTimer.singleShot(0, self._load_ref)
